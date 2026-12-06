@@ -1,5 +1,7 @@
 """Regression tests for the Phase 2A reliability safeguards."""
 
+import itertools
+
 import pytest
 from arena import Call, Check
 from arena.match import referee
@@ -84,3 +86,52 @@ def test_referee_records_a_timeout_not_our_fallback(loaded, seats):
     i = result.players.index("hero")
     assert result.timeouts[i] > 0
     assert result.crashes[i] == 0 and result.invalid_actions[i] == 0
+
+
+# ---- work limit and wall-clock budget -------------------------------------------
+def test_a_normal_decision_stays_inside_both_limits(loaded):
+    module, team = loaded
+    hand = heads_up_flop()
+    o, legal = decision(hand)
+    action = team.act(o, legal)
+    assert is_legal(hand, action)
+    assert not team.hu.budget.fired
+    assert 0 < team.hu.draws <= module._MODULES["headsup_table"].MAX_DRAWS
+
+
+def test_work_limit_covers_the_unweighted_rerun(loaded):
+    module, team = loaded
+    max_draws = module._MODULES["headsup_table"].MAX_DRAWS
+    o, _ = decision(heads_up_flop())
+    team.hu.begin_decision()
+    eq = team.hu.equity(o, lambda hole: 0.0)  # every weighted draw is rejected
+    assert 0.0 <= eq <= 1.0
+    assert team.hu.draws == max_draws  # 4000 rejected draws + the 500-draw rerun
+    # The decision's work is spent, so another simulation is refused outright.
+    assert team.hu.equity(o, None) is None
+    assert team.hu.draws == max_draws
+
+
+def test_slow_clock_stops_the_simulation_and_act_still_answers(loaded, monkeypatch):
+    module, team = loaded
+    safeguards = module._MODULES["safeguards"]
+    ticks = itertools.count()
+    monkeypatch.setattr(safeguards, "clock", lambda: 0.05 * next(ticks))
+    hand = heads_up_flop()
+    o, legal = decision(hand)
+    action = team.act(o, legal)
+    assert is_legal(hand, action)
+    assert team.hu.budget.fired
+    assert team.hu.draws <= 3 * safeguards.CHECK_EVERY
+
+
+def test_clock_firing_before_any_draw_means_the_safe_fallback(loaded, monkeypatch):
+    module, team = loaded
+    safeguards = module._MODULES["safeguards"]
+    ticks = itertools.count()
+    monkeypatch.setattr(safeguards, "clock", lambda: 1.0 * next(ticks))
+    hand = heads_up_flop()
+    o, legal = decision(hand)
+    action = team.act(o, legal)
+    assert team.hu.draws == 0 and team.hu.budget.fired
+    assert isinstance(action, Check) and is_legal(hand, action)

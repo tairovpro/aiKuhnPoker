@@ -12,9 +12,14 @@ import re
 from arena import Call, Check, Fold, RaiseTo
 
 from cards import DECK, PERCENTILE, VAL, evaluate, hand_class
-from safeguards import DEADLINE_ERRORS
+from safeguards import CHECK_EVERY, DEADLINE_ERRORS, Budget
 
 SAMPLES = 500
+MIN_ACCEPTED = 40  # fewer accepted draws: rerun without range weights
+# Work limit per decision: the weighted pass (at most 8 draws per sample)
+# plus the unweighted rerun. It equals the most the two passes ever use.
+MAX_DRAWS = 8 * SAMPLES + SAMPLES
+MIN_PARTIAL = 20  # least accepted draws to use an estimate cut short
 
 
 def rate(k, n, prior, m=8):
@@ -120,6 +125,12 @@ class HeadsUpAgent:
         self.opps = {}
         self.me = None
         self.board = ()
+        self.begin_decision()
+
+    def begin_decision(self, seconds=None):
+        """Reset the work limit and start the wall-clock budget for a decision."""
+        self.draws = 0
+        self.budget = Budget() if seconds is None else Budget(seconds)
 
     def new_hand(self, observation=None):
         self.board = ()
@@ -238,8 +249,11 @@ class HeadsUpAgent:
         deck = [c for c in DECK if c not in known]
         need = 5 - len(board)
         score = done = tries = 0
-        while done < n and tries < n * 8:
+        while done < n and tries < n * 8 and self.draws < MAX_DRAWS:
+            if tries % CHECK_EVERY == 0 and self.budget.expired():
+                break
             tries += 1
+            self.draws += 1
             s = rng.sample(deck, 2 + need)
             if weight is not None and rng.random() > weight(s[:2]):
                 continue
@@ -247,7 +261,10 @@ class HeadsUpAgent:
             me, op = evaluate(hole + full), evaluate(s[:2] + full)
             score += 1 if me > op else 0.5 if me == op else 0
             done += 1
-        if done < 40:
+        if done < MIN_ACCEPTED:
+            if self.budget.fired or self.draws >= MAX_DRAWS:
+                # Out of time or work: no rerun. Use what we have, if enough.
+                return score / done if done >= MIN_PARTIAL else None
             return self.equity(o, None, n) if weight is not None else 0.5
         return score / done
 
@@ -255,6 +272,7 @@ class HeadsUpAgent:
     def act(self, o, legal):
         self.me = o.player_id
         self.board = o.board_cards
+        self.begin_decision()
         try:
             a = self.decide(o, legal)
         except DEADLINE_ERRORS:
@@ -316,6 +334,8 @@ class HeadsUpAgent:
                 return fold
 
             eq = self.equity(o, self.range_weight(o, oid, streets))
+            if eq is None:
+                return None  # out of time before an estimate: act() falls back
             need = (0.58, 0.62, 0.55)[min(raises, 3) - 1]
             if eq >= need:
                 mult = (3.5 if ip else 4, 2.3, 99)[min(raises, 3) - 1]
@@ -331,6 +351,8 @@ class HeadsUpAgent:
             return call if eq * realize >= odds else fold
 
         eq = self.equity(o, self.range_weight(o, oid, streets))
+        if eq is None:
+            return None  # out of time before an estimate: act() falls back
         folds = st.fold_to_bet()
         station = folds < 0.25
         river = o.street == "river"
