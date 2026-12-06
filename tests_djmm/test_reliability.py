@@ -4,6 +4,7 @@ import itertools
 
 import pytest
 from arena import Call, Check
+from arena.api.results import MatchContext, MatchResult
 from arena.match import referee
 from arena.match.runner import run_match
 from arena.match.timeout import ActionTimeoutError
@@ -13,6 +14,7 @@ from conftest import (
     heads_up_flop,
     is_legal,
     six_seat_preflop,
+    stage_submission,
 )
 
 DEADLINES = [ActionTimeoutError("simulated SIGALRM"), TimeoutError("deadline")]
@@ -135,3 +137,56 @@ def test_clock_firing_before_any_draw_means_the_safe_fallback(loaded, monkeypatc
     action = team.act(o, legal)
     assert team.hu.draws == 0 and team.hu.budget.fired
     assert isinstance(action, Check) and is_legal(hand, action)
+
+# ---- lifecycle hooks ----------------------------------------------------------------
+CONTEXT = MatchContext(game="holdem", match_id="m1", player_id="hero", hands=3, seed=1)
+RESULT = MatchResult(
+    game="holdem",
+    match_id="m1",
+    seed=1,
+    hands=3,
+    players=("hero", "villain"),
+    total_payouts=(4, -4),
+    timeouts=(0, 0),
+    invalid_actions=(0, 0),
+    crashes=(0, 0),
+)
+
+
+class Spy:
+    def __init__(self):
+        self.calls = []
+
+    def new_match(self, context):
+        self.calls.append(("new_match", context))
+
+    def match_finished(self, result):
+        self.calls.append(("match_finished", result))
+
+
+def test_lifecycle_hooks_reach_both_sub_agents(loaded):
+    _, team = loaded
+    team.hu, team.ring = Spy(), Spy()
+    team.new_match(CONTEXT)
+    team.match_finished(RESULT)
+    expected = [("new_match", CONTEXT), ("match_finished", RESULT)]
+    assert team.hu.calls == expected and team.ring.calls == expected
+
+
+def test_lifecycle_hooks_are_safe_without_sub_agent_hooks(loaded):
+    _, team = loaded
+    team.new_match(CONTEXT)  # neither real sub-agent defines the hooks
+    team.match_finished(RESULT)
+
+
+def test_arena_loader_forwards_lifecycle_hooks(tmp_path, monkeypatch):
+    from arena.submissions import load_submission
+
+    agent = load_submission(stage_submission(tmp_path)).agent
+    team = getattr(agent, "delegate", agent)
+    spies = Spy(), Spy()
+    monkeypatch.setattr(team, "hu", spies[0])
+    monkeypatch.setattr(team, "ring", spies[1])
+    agent.new_match(CONTEXT)
+    agent.match_finished(RESULT)
+    assert all(len(spy.calls) == 2 for spy in spies)

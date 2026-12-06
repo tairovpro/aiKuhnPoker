@@ -71,6 +71,20 @@ class TeamAgent:
     def pick(self, n):
         return self.hu if n == 2 or self.ring is None else self.ring
 
+    def _broadcast(self, hook, value):
+        for agent in (self.hu, self.ring):
+            callback = getattr(agent, hook, None)
+            if callable(callback):
+                callback(value)
+
+    def new_match(self, context):
+        # MatchContext does not say how many seats the match has, so both
+        # sub-agents hear about it; match_finished mirrors that.
+        self._broadcast("new_match", context)
+
+    def match_finished(self, result):
+        self._broadcast("match_finished", result)
+
     def new_hand(self, observation):
         agent = self.pick(len(observation.players))
         if hasattr(agent, "new_hand"):

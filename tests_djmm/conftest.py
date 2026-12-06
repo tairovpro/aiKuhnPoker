@@ -8,6 +8,7 @@ tests that need nine seats skip themselves on the template-pinned arena.
 
 import importlib.util
 import itertools
+import shutil
 from pathlib import Path
 
 import pytest
@@ -25,6 +26,21 @@ def load_agent_module():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def stage_submission(destination):
+    """Copy the top-level Python files and metadata into ``destination``.
+
+    The arena's loader parses every JSON file under the submission directory,
+    so tests load a staged copy rather than the working tree (whose ``.work/``
+    holds benchmark output).
+    """
+    for path in ROOT.iterdir():
+        if path.is_file() and (
+            path.suffix == ".py" or path.name in ("metadata.json", "requirements.txt")
+        ):
+            shutil.copy2(path, destination / path.name)
+    return destination
 
 
 @pytest.fixture
