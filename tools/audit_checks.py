@@ -401,12 +401,17 @@ def check_matches(submission: Path, arena_root: Path, hands: int) -> None:
         )
     record("PASS" if total == 0 else "FAIL", "broad exception handlers", detail)
     if seat_keys is not None:
+        by_seat = all(isinstance(k, int) for k in seat_keys)
         record(
-            "FAIL" if all(isinstance(k, int) for k in seat_keys) else "PASS",
+            "FAIL" if by_seat else "PASS",
             "RangeChartAgent opponent stats key",
-            f"after a 6-seat match the stats dict is keyed by {seat_keys}: seat "
-            "numbers, while the arena rotates every player through every seat each "
-            "hand, so each entry mixes several opponents",
+            f"after a 6-seat match the stats dict is keyed by {seat_keys}: "
+            + (
+                "seat numbers, while the arena rotates every player through every "
+                "seat each hand, so each entry mixes several opponents"
+                if by_seat
+                else "player ids, which stay with each opponent as seats rotate"
+            ),
         )
 
 
@@ -468,14 +473,19 @@ def check_timeout_swallowing(submission: Path) -> None:
             status = "PASS"
     finally:
         hu.evaluate = original
+    why = (
+        "HeadsUpAgent.act/RangeChartAgent.act catch `Exception`, so a timed-out "
+        "decision becomes the agent's own check/fold fallback and no timeout "
+        "fault is logged"
+        if status == "FAIL"
+        else "the agent re-raises it, so the referee records the timeout and "
+        f"plays its own {Check.__name__}/{Call.__name__}/{Fold.__name__} fallback"
+    )
     record(
         status,
         "deadline interrupt (POSIX SIGALRM) handling",
         f"{outcome}. On Linux/macOS the arena raises ActionTimeoutError inside "
-        "act() at the deadline; HeadsUpAgent.act/RangeChartAgent.act catch "
-        "`Exception`, so a timed-out decision becomes the agent's own "
-        f"check/fold fallback (Fold/Check here: {Fold.__name__}/{Check.__name__}) "
-        "and no timeout fault is logged",
+        f"act() at the deadline; {why}",
     )
 
 
@@ -567,12 +577,19 @@ def check_latency_stress(submission: Path) -> None:
                 action = next(a for a in legal if isinstance(a, (Call, Check)))
             hand.apply_action(seat, action)
     times.sort()
+    hu_module = sys.modules[type(agent.hu).__module__]
+    limits = (
+        f"work limit {hu_module.MAX_DRAWS} draws plus a wall-clock budget per "
+        "decision"
+        if hasattr(hu_module, "MAX_DRAWS")
+        else "a fixed 500-sample budget, no clock check"
+    )
     record(
         "INFO",
         "heads-up decision latency vs. a calling station (single process)",
         f"{len(times)} decisions: p50 {times[len(times) // 2]:.1f} ms, p99 "
         f"{times[int(len(times) * 0.99)]:.1f} ms, max {times[-1]:.1f} ms "
-        "(Monte Carlo equity uses a fixed 500-sample budget, no clock check)",
+        f"(Monte Carlo equity: {limits})",
     )
 
 
