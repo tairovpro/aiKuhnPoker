@@ -47,8 +47,11 @@ def t95(df: int) -> float:
     return T95[max(k for k in T95 if k <= df)] if df >= 1 else float("nan")
 
 
+PREFIX = "p3"
+
+
 def load(bench: Path, name: str, field: str, size: str) -> dict[int, float]:
-    raw = json.loads((bench / f"p3-{name}-{field}" / "results.json").read_text(
+    raw = json.loads((bench / f"{PREFIX}-{name}-{field}" / "results.json").read_text(
         encoding="utf-8"))
     out = {}
     for r in raw:
@@ -80,7 +83,10 @@ def main() -> int:
     parser.add_argument("--base", default="H2", help="the F000 configuration")
     parser.add_argument("--size", default="all", choices=["all", "2", "6", "9"])
     parser.add_argument("--csv", type=Path)
+    parser.add_argument("--prefix", default="p3", help="run prefix: p3, p3c, p3b9")
     args = parser.parse_args()
+    global PREFIX
+    PREFIX = args.prefix
 
     rows = []
     print(f"## Paired difference against {args.control} (bb/100, size {args.size})")
