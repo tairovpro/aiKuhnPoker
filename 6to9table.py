@@ -1,12 +1,13 @@
 """Compact model-based Hold'em agent: positional range charts (6- and 9-handed),
 a learned opponent-raise-frequency model, push/fold for short stacks.
-Postflop is a placeholder (rough equity vs pot odds)."""
+Postflop: multiway showdown equity (multiway.py) against the price of calling."""
 import math
 from collections import defaultdict
 
 from arena import Call, Check, Fold, RaiseTo
 
-from safeguards import DEADLINE_ERRORS
+from multiway import live_opponents, showdown_equity
+from safeguards import DEADLINE_ERRORS, Budget
 
 R = "23456789TJQKA"
 V = {r: i for i, r in enumerate(R)}
@@ -141,22 +142,16 @@ def rz(o, L, target, tot, jf=0.4):
     ) or RaiseTo(amt)
 
 
-def equity(o):
-    """Rough showdown equity from pairs / flush (placeholder: add a real evaluator)."""
-    hole, bd = [c[0] for c in o.private_cards], [c[0] for c in o.board_cards]
-    top, su = max(V[r] for r in bd), [c[1] for c in (*o.private_cards, *o.board_cards)]
-    hs, m, pk = (
-        {c[1] for c in o.private_cards},
-        sum(bd.count(r) for r in set(hole)),
-        hole[0] == hole[1],
-    )
-    if any(su.count(s) >= 5 for s in hs) or (pk and hole[0] in bd) or m >= 2:
-        return 0.8
-    if m == 1:
-        return 0.6 if V[next(r for r in hole if r in bd)] == top else 0.4
-    if pk:
-        return 0.62 if V[hole[0]] > top else 0.3
-    return 0.35 if o.street != "river" and any(su.count(s) == 4 for s in hs) else 0.12
+# ---- after the flop ------------------------------------------------------------
+# Equity is our share of the pot against every live opponent holding a
+# uniformly random hand (multiway.py; it replaced a placeholder that scored a
+# made straight 0.12 and discounted by 0.9 per extra opponent). The value policy
+# keeps A2's thresholds; they are module constants so that experiments can vary
+# one factor at a time.
+BET_EQ = 0.55  # bet 60% of the pot when nobody has bet (A2: 0.55)
+RAISE_EQ = 0.78  # raise 75% of pot + call when facing a bet (A2: 0.78)
+RAISE_CAP = None  # most raises of ours per street; None = no limit (A2)
+CALL_MARGIN = 0.03  # equity above the price required to call (A2: 0.03)
 
 
 class RangeChartAgent:
@@ -164,9 +159,11 @@ class RangeChartAgent:
         # seat -> [hands seen, hands raised preflop]
         self.st = defaultdict(lambda: [0, 0])
         self.new_hand()
+        self.budget = Budget()
 
     def new_hand(self, observation=None):
         self.flag, self.seen = {}, 0
+        self.raises = {}  # street -> raises of ours this hand
 
     hand_finished = new_hand
 
@@ -175,6 +172,7 @@ class RangeChartAgent:
         return (r + 0.17 * 20) / (h + 20)
 
     def act(self, o, L):
+        self.budget = Budget()
         try:
             if o.street == "preflop" and len(o.action_history) < self.seen:
                 self.new_hand()
@@ -266,26 +264,40 @@ class RangeChartAgent:
         # 4-bet+
         return (jam() or call) if hand in JAM else call if hand in PREM else fold
 
-    def post(self, o, L):  # placeholder postflop
-        opps = sum(not p.folded and p.seat != o.seat for p in o.players)
-        eq, to, st = (
-            equity(o) * 0.9 ** max(0, opps - 1),
-            o.amount_to_call,
-            o.players[o.seat].stack,
+    def equity(self, o):
+        """Our share of the pot at showdown against every opponent still in
+        the hand, all-in players included (None if out of time)."""
+        eq, _ = showdown_equity(
+            o.private_cards,
+            o.board_cards,
+            len(live_opponents(o)),
+            f"{o.hand_id}:{o.seat}:{len(o.action_history)}",
+            self.budget,
         )
+        return eq
+
+    def post(self, o, L):
+        eq = self.equity(o)
+        if eq is None:
+            return None  # out of time before an estimate: act() falls back
+        to, st = o.amount_to_call, o.players[o.seat].stack
         if not to:
             return (
-                rz(o, L, o.current_bet + 0.6 * o.pot, st, 0.6) if eq >= 0.55 else None
+                rz(o, L, o.current_bet + 0.6 * o.pot, st, 0.6) if eq >= BET_EQ else None
             ) or pick(L, Check, Fold)
-        if eq >= 0.78:
+        raised = self.raises.get(o.street, 0)
+        if eq >= RAISE_EQ and (RAISE_CAP is None or raised < RAISE_CAP):
             r = rz(o, L, o.current_bet + 0.75 * (o.pot + to), st, 0.6)
             if r:
+                self.raises[o.street] = raised + 1
                 return r
-        return (
-            pick(L, Call, Check, Fold)
-            if eq >= to / (o.pot + to) + 0.03
-            else pick(L, Check, Fold)
-        )
+        return self.call_or_fold(o, L, eq)
+
+    def call_or_fold(self, o, L, eq):
+        to = o.amount_to_call
+        if eq >= to / (o.pot + to) + CALL_MARGIN:
+            return pick(L, Call, Check, Fold)
+        return pick(L, Check, Fold)
 
 
 def create_agent():
