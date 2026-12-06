@@ -12,6 +12,7 @@ import re
 from arena import Call, Check, Fold, RaiseTo
 
 from cards import DECK, PERCENTILE, VAL, evaluate, hand_class
+from safeguards import DEADLINE_ERRORS
 
 SAMPLES = 500
 
@@ -256,6 +257,8 @@ class HeadsUpAgent:
         self.board = o.board_cards
         try:
             a = self.decide(o, legal)
+        except DEADLINE_ERRORS:
+            raise  # the arena's deadline: the referee must see it
         except Exception:
             a = None
         if a is None or not self.legal(o, a, legal):

@@ -15,17 +15,20 @@ from pathlib import Path
 _HERE = Path(__file__).resolve().parent
 _PREFIX = "djmm_holdem_"
 # Bare names our helper files use when they import each other.
-_SIBLINGS = ("cards", "headsup_table", "table_reader", "bluffing")
+_SIBLINGS = ("cards", "safeguards", "headsup_table", "table_reader", "bluffing")
+_RING = "6to9table"  # the 3-9 seat agent; optional
 
 
 def _load_local(*names):
     """Execute helper files from this directory as fresh, team-private modules.
 
-    While they load, each helper is also visible under its bare name, so a
-    sibling import such as ``from cards import evaluate`` binds our file. The
-    previous ``sys.modules`` entries (possibly another team's) are restored.
+    They load in the order given. While they load, each helper is also visible
+    under its bare name, so a sibling import such as ``from cards import
+    evaluate`` binds our file. Afterwards every bare name touched here gets its
+    previous ``sys.modules`` entry back (possibly another team's, or none).
     """
-    saved = {name: sys.modules.pop(name, None) for name in _SIBLINGS}
+    touched = dict.fromkeys((*_SIBLINGS, *names))
+    saved = {name: sys.modules.pop(name, None) for name in touched}
     loaded = {}
     try:
         for name in names:
@@ -46,17 +49,18 @@ def _load_local(*names):
     return loaded
 
 
-HeadsUpAgent = _load_local("cards", "headsup_table")["headsup_table"].HeadsUpAgent
+_MODULES = _load_local(
+    "cards",
+    "safeguards",
+    "headsup_table",
+    *([_RING] if (_HERE / f"{_RING}.py").exists() else []),
+)
+HeadsUpAgent = _MODULES["headsup_table"].HeadsUpAgent
 
 
 def _load_ring_agent():
-    path = Path(__file__).with_name("6to9table.py")
-    if not path.exists():
-        return None
-    spec = importlib.util.spec_from_file_location("table6to9", path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod.create_agent()
+    ring = _MODULES.get(_RING)
+    return ring.create_agent() if ring is not None else None
 
 
 class TeamAgent:

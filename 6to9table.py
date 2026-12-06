@@ -6,6 +6,8 @@ from collections import defaultdict
 
 from arena import Call, Check, Fold, RaiseTo
 
+from safeguards import DEADLINE_ERRORS
+
 R = "23456789TJQKA"
 V = {r: i for i, r in enumerate(R)}
 
@@ -177,6 +179,8 @@ class RangeChartAgent:
             if o.street == "preflop" and len(o.action_history) < self.seen:
                 self.new_hand()
             a = self.pre(o, L) if o.street == "preflop" else self.post(o, L)
+        except DEADLINE_ERRORS:
+            raise  # the arena's deadline: the referee must see it
         except Exception:
             a = None
         return a if a is not None else pick(L, Check, Call, Fold) or L[0]
