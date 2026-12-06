@@ -153,12 +153,30 @@ def action_key(action: object) -> str:
 
 class TimedAgent:
     """Transparent proxy: forwards everything, records ``act`` latency and the
-    action returned."""
+    action returned, and our chip result of every finished hand (public
+    HandResult payouts), so decision changes can be tied to chips."""
 
-    def __init__(self, inner: object, sink: list, trace: list) -> None:
+    def __init__(self, inner: object, sink: list, trace: list, hands: list) -> None:
         self._inner = inner
         self._sink = sink
         self._trace = trace
+        self._hands = hands
+        self._me = None
+
+    def new_hand(self, observation):  # type: ignore[no-untyped-def]
+        self._me = observation.player_id
+        hook = getattr(self._inner, "new_hand", None)
+        if callable(hook):
+            hook(observation)
+
+    def hand_finished(self, result):  # type: ignore[no-untyped-def]
+        if self._me in result.players:
+            self._hands.append(
+                (result.hand_id, len(result.players), result.payout_for(self._me))
+            )
+        hook = getattr(self._inner, "hand_finished", None)
+        if callable(hook):
+            hook(result)
 
     def act(self, observation, legal_actions):  # type: ignore[no-untyped-def]
         started = time.perf_counter_ns()
@@ -201,6 +219,7 @@ def run_seed(job: dict) -> dict:
     )
     latencies: list[tuple[int, str, int]] = []
     trace: list[tuple[str, int, str, str]] = []
+    hand_results: list[tuple[str, int, int]] = []
     factories, source_files, metadata_by_team = {}, {}, {}
     our_team = None
     for path in paths:
@@ -210,7 +229,9 @@ def run_seed(job: dict) -> dict:
             our_team = team
 
             def factory(path=path):  # type: ignore[no-untyped-def]
-                return TimedAgent(load_submission(path).agent, latencies, trace)
+                return TimedAgent(
+                    load_submission(path).agent, latencies, trace, hand_results
+                )
         else:
 
             def factory(path=path):  # type: ignore[no-untyped-def]
@@ -249,6 +270,10 @@ def run_seed(job: dict) -> dict:
         writer = csv.writer(f)
         writer.writerow(["hand_id", "table_size", "street", "action"])
         writer.writerows(trace)
+    with (out / "djmm_hands.csv").open("w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["hand_id", "table_size", "payout"])
+        writer.writerows(hand_results)
     if not job["keep_replays"]:
         shutil.rmtree(out / "replays")
 
