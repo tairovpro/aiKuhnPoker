@@ -42,6 +42,7 @@ import json
 import math
 import os
 import platform
+import re
 import shutil
 import statistics
 import subprocess
@@ -64,6 +65,7 @@ LINEUPS = {
     "bluffers": "r07,r08,bluffer:4,maniac:2,station:1",
     "value": "tag:4,nit:3,station:2",
     "mixed": "r02,r05,r07,station:2,bluffer:2,tag:1,maniac:1",
+    "stations": "station:9",  # all calling stations (Mission 03)
     # final evaluation only (with fresh seeds); never used for tuning
     "holdout": "r01,r06,r09,bluffer:2,tag:2,nit:1,station:1",
     "holdout2": "r03,r04,r08,maniac:2,station:2,nit:1,tag:1",
@@ -137,6 +139,32 @@ def stage_lineup(arena_root: Path, spec: str, field_root: Path) -> list[str]:
     return folders
 
 
+def apply_overrides(staged: Path, overrides: list[str]) -> list[str]:
+    """Rewrite module constants in the staged copy of our agent only.
+
+    Each override is `FILE:NAME=VALUE`; the line `NAME = ...` must appear
+    exactly once at the start of a line in FILE. The repository is untouched;
+    the applied overrides are listed in BENCHMARK_OVERRIDES.txt.
+    """
+    applied = []
+    for item in overrides:
+        target, _, assignment = item.partition(":")
+        name, _, value = assignment.partition("=")
+        path = staged / target
+        text = path.read_text(encoding="utf-8")
+        pattern = re.compile(rf"^{re.escape(name.strip())} = .*$", re.MULTILINE)
+        if len(pattern.findall(text)) != 1:
+            raise ValueError(f"override {item!r}: need exactly one '{name} = ' line")
+        line = f"{name.strip()} = {value.strip()}  # benchmark override"
+        start, end = pattern.search(text).span()
+        path.write_text(text[:start] + line + text[end:], encoding="utf-8")
+        applied.append(f"{target}:{name.strip()}={value.strip()}")
+    (staged / "BENCHMARK_OVERRIDES.txt").write_text(
+        "\n".join(applied) + "\n", encoding="utf-8"
+    )
+    return applied
+
+
 def percentile(sorted_values: list[float], q: float) -> float:
     """Nearest-rank percentile of an already sorted, nonempty list."""
     rank = max(1, math.ceil(q / 100 * len(sorted_values)))
@@ -171,8 +199,18 @@ class TimedAgent:
 
     def hand_finished(self, result):  # type: ignore[no-untyped-def]
         if self._me in result.players:
+            folded = any(
+                e.player_id == self._me and type(e.action).__name__ == "Fold"
+                for e in result.action_history
+            )
             self._hands.append(
-                (result.hand_id, len(result.players), result.payout_for(self._me))
+                (
+                    result.hand_id,
+                    len(result.players),
+                    result.payout_for(self._me),
+                    int(result.showdown),
+                    int(folded),
+                )
             )
         hook = getattr(self._inner, "hand_finished", None)
         if callable(hook):
@@ -189,8 +227,22 @@ class TimedAgent:
             self._sink.append(
                 (size, observation.street, time.perf_counter_ns() - started)
             )
+            live = [
+                p.player_id
+                for p in observation.players
+                if p.seat != observation.seat and not p.folded
+            ]
             self._trace.append(
-                (observation.hand_id, size, observation.street, action_key(action))
+                (
+                    observation.hand_id,
+                    size,
+                    observation.street,
+                    action_key(action),
+                    observation.amount_to_call,
+                    observation.pot,
+                    observation.current_bet,
+                    ";".join(live),
+                )
             )
 
     def __getattr__(self, name: str):  # type: ignore[no-untyped-def]
@@ -218,8 +270,8 @@ def run_seed(job: dict) -> dict:
         if p.is_dir() and not p.name.startswith(".") and p.name != "__pycache__"
     )
     latencies: list[tuple[int, str, int]] = []
-    trace: list[tuple[str, int, str, str]] = []
-    hand_results: list[tuple[str, int, int]] = []
+    trace: list[tuple] = []
+    hand_results: list[tuple] = []
     factories, source_files, metadata_by_team = {}, {}, {}
     our_team = None
     for path in paths:
@@ -268,11 +320,24 @@ def run_seed(job: dict) -> dict:
         writer.writerows(latencies)
     with (out / "djmm_trace.csv").open("w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
-        writer.writerow(["hand_id", "table_size", "street", "action"])
+        writer.writerow(
+            [
+                "hand_id",
+                "table_size",
+                "street",
+                "action",
+                "to_call",
+                "pot",
+                "current_bet",
+                "live_opponents",
+            ]
+        )
         writer.writerows(trace)
     with (out / "djmm_hands.csv").open("w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
-        writer.writerow(["hand_id", "table_size", "payout"])
+        writer.writerow(
+            ["hand_id", "table_size", "payout", "showdown", "we_folded"]
+        )
         writer.writerows(hand_results)
     if not job["keep_replays"]:
         shutil.rmtree(out / "replays")
@@ -574,6 +639,14 @@ def main(argv: list[str] | None = None) -> int:
         default="random",
         help="a name from LINEUPS or a spec such as 'r01,station:2,bluffer:6'",
     )
+    parser.add_argument(
+        "--set",
+        dest="overrides",
+        action="append",
+        default=[],
+        metavar="FILE:NAME=VALUE",
+        help="override a module constant in the staged agent (repeatable)",
+    )
     args = parser.parse_args(argv)
     lineup_spec = LINEUPS.get(args.lineup, args.lineup)
 
@@ -592,6 +665,7 @@ def main(argv: list[str] | None = None) -> int:
     field_root.mkdir(parents=True)
     stage_lineup(arena_root, lineup_spec, field_root)
     agent_commit = stage_revision(repo, args.rev, field_root / OUR_DIRNAME)
+    overrides = apply_overrides(field_root / OUR_DIRNAME, args.overrides)
 
     lock = arena_root / "uv.lock"
     env = {
@@ -611,6 +685,7 @@ def main(argv: list[str] | None = None) -> int:
         "jobs": str(args.jobs),
         "lineup": args.lineup,
         "lineup_spec": lineup_spec,
+        "overrides": " ".join(overrides),
         "command": "python benchmarks/run_field_benchmark.py "
         + " ".join(
             "<path>" if os.path.isabs(a) else a  # keep local paths out of results
