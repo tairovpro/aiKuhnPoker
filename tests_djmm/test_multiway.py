@@ -153,8 +153,11 @@ def test_ring_never_folds_the_seed_1194_nut_straight(loaded):
     hand = seed_1194_river()
     o, legal = decision(hand)
     team.ring.budget = safeguards.Budget()
-    eq = team.ring.equity(o)
-    assert eq == pytest.approx(985.5 / 990)  # only A-K ties: 9 of 990 hands
+    uniform, _ = multiway.showdown_equity(
+        o.private_cards, o.board_cards, 1, "u", safeguards.Budget()
+    )
+    assert uniform == pytest.approx(985.5 / 990)  # only A-K ties: 9 of 990 hands
+    assert team.ring.equity(o) > 0.99  # conditioned: A-K is a likely raiser
     assert multiway.closes_betting(o)
     assert multiway.call_ev(0.5, o.pot, multiway.call_cost(o)) == 7  # worst case
     action = team.act(o, legal)
@@ -191,7 +194,7 @@ def test_equity_counts_live_opponents_including_all_ins(loaded, monkeypatch):
     o, legal = decision(hand)
     seen = {}
 
-    def spy(hole, board, opponents, seed, budget):
+    def spy(hole, board, opponents, seed, budget, **kwargs):
         seen["opponents"] = opponents
         return 0.5, 0
 
@@ -206,7 +209,7 @@ def test_opponent_count_is_live_players_not_table_size(loaded, monkeypatch):
     o, legal = decision(seed_1194_river(keep_seat_2=True))
     seen = {}
 
-    def spy(hole, board, opponents, seed, budget):
+    def spy(hole, board, opponents, seed, budget, **kwargs):
         seen["opponents"] = opponents
         return 0.5, 0
 

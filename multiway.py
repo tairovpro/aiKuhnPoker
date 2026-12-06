@@ -38,12 +38,22 @@ from safeguards import CHECK_EVERY
 
 MAX_DRAWS = 600  # deterministic work limit per estimate (SE <= 0.021)
 MIN_DRAWS = 100  # fewer when the clock fires: no estimate
+MAX_TRIES = 8 * MAX_DRAWS  # rejection-sampling cap with weighted ranges
 
 
-def showdown_equity(hole, board, opponents, seed, budget, max_draws=MAX_DRAWS):
+def showdown_equity(
+    hole, board, opponents, seed, budget, max_draws=MAX_DRAWS, weights=None
+):
     """(equity, draws): our expected share of the pot at showdown against
-    ``opponents`` uniformly random hands, or (None, draws) when the budget
-    ran out before ``MIN_DRAWS`` draws."""
+    ``opponents`` hands, or (None, draws) when the budget ran out before
+    ``MIN_DRAWS`` draws.
+
+    Hands are uniformly random unless ``weights`` gives one function per
+    opponent mapping a two-card hand to an acceptance weight in [0, 1]
+    (action-conditioned ranges; experimental). Weighted draws are accepted
+    with the product of the weights; if fewer than ``MIN_DRAWS`` are accepted
+    within ``MAX_TRIES`` tries, the estimate falls back to uniform hands.
+    """
     hole, board = list(hole), list(board)
     if opponents <= 0:
         return 1.0, 0
@@ -51,22 +61,33 @@ def showdown_equity(hole, board, opponents, seed, budget, max_draws=MAX_DRAWS):
     deck = [c for c in DECK if c not in known]
     need = 5 - len(board)
     if need == 0 and opponents == 1:
-        return _river_heads_up(hole, board, deck, budget)
+        return _river_heads_up(
+            hole, board, deck, budget, weights[0] if weights else None
+        )
 
     rng = random.Random(seed)
     dealt = 2 * opponents
     score = 0.0
-    draws = 0
-    while draws < max_draws:
-        if draws % CHECK_EVERY == 0 and budget.expired():
+    draws = tries = 0
+    limit = MAX_TRIES if weights else max_draws
+    while draws < max_draws and tries < limit:
+        if tries % CHECK_EVERY == 0 and budget.expired():
             break
+        tries += 1
         cards = rng.sample(deck, dealt + need)
+        if weights and any(
+            rng.random() > weigh(cards[2 * i : 2 * i + 2])
+            for i, weigh in enumerate(weights)
+        ):
+            continue
         full = board + cards[dealt:]
         score += pot_share(
             evaluate(hole + full),
             (evaluate(cards[i : i + 2] + full) for i in range(0, dealt, 2)),
         )
         draws += 1
+    if weights and draws < MIN_DRAWS and not budget.fired:
+        return showdown_equity(hole, board, opponents, seed, budget, max_draws)
     if draws < MIN_DRAWS and draws < max_draws:
         return None, draws
     return score / draws, draws
@@ -85,17 +106,43 @@ def pot_share(mine, theirs):
     return 1.0 / sharing
 
 
-def _river_heads_up(hole, board, deck, budget):
-    """Exact equity against one uniformly random hand on a complete board."""
+def _river_heads_up(hole, board, deck, budget, weight=None):
+    """Exact equity against one opponent hand on a complete board: uniformly
+    random, or weighted by ``weight`` (a weighted average over all hands)."""
     mine = evaluate(hole + board)
-    score = 0.0
+    score = mass = 0.0
     total = 0
     for a, b in combinations(deck, 2):
         if total % CHECK_EVERY == 0 and budget.expired():
             return None, total
-        score += pot_share(mine, (evaluate([a, b] + board),))
+        w = 1.0 if weight is None else weight([a, b])
+        score += w * pot_share(mine, (evaluate([a, b] + board),))
+        mass += w
         total += 1
-    return score / total, total
+    return (score / mass if mass else 0.5), total
+
+
+def made_or_draw(hand, board):
+    """A pair or better that improves on the board, or (before the river) a
+    flush draw or open-ended straight draw that uses a card of ``hand``."""
+    hand, board = list(hand), list(board)
+    if evaluate(hand + board)[0] > evaluate(board)[0]:
+        return True
+    if len(board) >= 5:
+        return False
+    cards = hand + board
+    if any(sum(c[1] == s for c in cards) >= 4 for s in {c[1] for c in hand}):
+        return True
+    ranks = "23456789TJQKA"
+    mask = 0
+    for c in cards:
+        mask |= 1 << (ranks.index(c[0]) + 2)
+    if mask & (1 << 14):
+        mask |= 2  # the ace also plays low
+    mine = sum(1 << (ranks.index(c[0]) + 2) for c in hand)
+    return any(
+        mask & (15 << lo) == 15 << lo and mine & (15 << lo) for lo in range(1, 12)
+    )
 
 
 def call_cost(o):

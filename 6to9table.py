@@ -6,11 +6,13 @@ from collections import defaultdict
 
 from arena import Call, Check, Fold, RaiseTo
 
+from cards import PERCENTILE, hand_class
 from multiway import (
     call_cost,
     call_ev,
     closes_betting,
     live_opponents,
+    made_or_draw,
     showdown_equity,
 )
 from safeguards import DEADLINE_ERRORS, Budget
@@ -160,6 +162,31 @@ BET_EQ = 0.80  # bet 60% of the pot when nobody has bet
 RAISE_EQ = 0.92  # raise 75% of pot + call when facing a bet, once per street
 CALL_MARGIN = 0.03  # equity margin required when betting can continue
 
+# Experimental action-conditioned ranges (instead of uniform hands): a player
+# who raised preflop holds mostly the top 30% of hands, any other live player
+# mostly the top 80% (heads-up ranking, cards.PERCENTILE); the player whose bet
+# we face holds air (no pair, no strong draw) less often. Thresholds above are
+# unchanged, so this isolates the effect of the range model.
+RAISER_WIDTH = 0.30
+CALLER_WIDTH = 0.80
+OUTSIDE_WEIGHT = 0.05  # weight of hands outside a player's width
+AIR_WEIGHT = 0.35  # weight of air for the player whose bet we face
+
+
+def range_weight(width, bettor, board):
+    cache = {}
+
+    def weigh(hand):
+        key = tuple(sorted(hand))
+        if key not in cache:
+            w = 1.0 if PERCENTILE[hand_class(list(hand))] <= width else OUTSIDE_WEIGHT
+            if bettor and not made_or_draw(hand, board):
+                w *= AIR_WEIGHT
+            cache[key] = w
+        return cache[key]
+
+    return weigh
+
 
 class RangeChartAgent:
     def __init__(self):
@@ -282,12 +309,32 @@ class RangeChartAgent:
     def equity(self, o):
         """Our share of the pot at showdown against every opponent still in
         the hand, all-in players included (None if out of time)."""
+        opponents = live_opponents(o)
+        bettor = None
+        if o.amount_to_call:
+            bettor = next(
+                (
+                    e.player_id
+                    for e in reversed(o.action_history)
+                    if isinstance(e.action, RaiseTo)
+                ),
+                None,
+            )
+        weights = [
+            range_weight(
+                RAISER_WIDTH if self.flag.get(p.player_id) else CALLER_WIDTH,
+                p.player_id == bettor,
+                o.board_cards,
+            )
+            for p in opponents
+        ]
         eq, _ = showdown_equity(
             o.private_cards,
             o.board_cards,
-            len(live_opponents(o)),
+            len(opponents),
             f"{o.hand_id}:{o.seat}:{len(o.action_history)}",
             self.budget,
+            weights=weights,
         )
         return eq
 
