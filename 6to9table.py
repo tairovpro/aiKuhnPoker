@@ -163,7 +163,8 @@ CALL_MARGIN = 0.03  # equity margin required when betting can continue
 
 class RangeChartAgent:
     def __init__(self):
-        # seat -> [hands seen, hands raised preflop]
+        # player id -> [hands seen, hands raised preflop]. Keyed by player, not
+        # seat: the arena moves every player to a new seat each hand.
         self.st = defaultdict(lambda: [0, 0])
         self.new_hand()
         self.budget = Budget()
@@ -174,8 +175,8 @@ class RangeChartAgent:
 
     hand_finished = new_hand
 
-    def pfr(self, seat):  # raise frequency, smoothed toward a 17% prior
-        h, r = self.st[seat]
+    def pfr(self, player_id):  # raise frequency, smoothed toward a 17% prior
+        h, r = self.st[player_id]
         return (r + 0.17 * 20) / (h + 20)
 
     def act(self, o, L):
@@ -192,14 +193,20 @@ class RangeChartAgent:
 
     def pre(self, o, L):
         h, bb, to = list(o.action_history), o.big_blind, o.amount_to_call
-        for e in h[self.seen:]:  # update opponent model from new public actions
-            if e.seat != o.seat:
-                if e.seat not in self.flag:
-                    self.flag[e.seat] = False
-                    self.st[e.seat][0] += 1
-                if isinstance(e.action, RaiseTo) and not self.flag[e.seat]:
-                    self.flag[e.seat] = True
-                    self.st[e.seat][1] += 1
+        # Update the opponent model from public actions not yet seen. pre() runs
+        # only on preflop decisions, so every action read here is preflop.
+        # self.seen skips actions already counted and self.flag counts each
+        # player once per hand; both reset in new_hand(). Actions after our last
+        # preflop decision of a hand are never seen (history has no streets).
+        for e in h[self.seen:]:
+            pid = e.player_id
+            if pid != o.player_id:
+                if pid not in self.flag:
+                    self.flag[pid] = False
+                    self.st[pid][0] += 1
+                if isinstance(e.action, RaiseTo) and not self.flag[pid]:
+                    self.flag[pid] = True
+                    self.st[pid][1] += 1
         self.seen = len(h)
 
         n, me = len(o.players), o.players[o.seat]
@@ -219,7 +226,8 @@ class RangeChartAgent:
         k, i0 = len(ri) or int(o.current_bet > bb), (ri[0] if ri else len(h))
         limp = sum(isinstance(e.action, Call) for e in h[:i0])
         cold = sum(isinstance(e.action, Call) for e in h[i0 + 1:])
-        rs = h[ri[-1]].seat if ri else None
+        rs = h[ri[-1]].seat if ri else None  # last raiser's seat, for position
+        rid = h[ri[-1]].player_id if ri else None  # ... and identity, for history
         def R_(t, jf=0.4):
             return rz(o, L, t, tot, jf)
 
@@ -253,8 +261,8 @@ class RangeChartAgent:
             return fold
         if k == 1:  # facing one raise
             b = max(0, min(2, BUCKET[position(rs, o.dealer_seat, n)]
-                           + (1 if self.pfr(rs) > 0.255
-                              else -1 if self.pfr(rs) < 0.102 else 0)))
+                           + (1 if self.pfr(rid) > 0.255
+                              else -1 if self.pfr(rid) < 0.102 else 0)))
             cs_ = (BBC[B[b]] if pos == "BB"
                    else CALL[B[max(0, b - 1) if pos == "SB" else b]])
             if hand in TB[B[b]]:
