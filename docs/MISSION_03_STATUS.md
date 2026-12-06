@@ -67,3 +67,52 @@ Decision-level diagnostics and chips in changed hands:
 ```powershell
 & $py tools/diagnose_runs.py .work/bench-runs/p3-A2-value .work/bench-runs/p3-E1-value --sizes 6 9
 ```
+
+## Remaining limitations and failure cases
+
+- **Opponent model.** Ring equity treats every live opponent as holding a
+  random hand. Against players who bet only strong hands this overstates our
+  chances; it is why the terminal-call EV (E2) costs 1.6 bb/100 on the value
+  field. Conditioned ranges were tested in Phase 2 (C1, C2) and did not help;
+  a real per-player bluff and value model is future work.
+- **Statistics.** The ring agent learns only each opponent's preflop raise
+  frequency. The heads-up agent is unchanged.
+- **Benchmarks are synthetic.** Every development field is built from the
+  arena's random agents and five simple synthetic profiles written by us.
+  Large gains against calling stations (+602 bb/100) will not transfer at that
+  size to the class; the direction (value-bet thin against players who call
+  too much) should.
+- **No final holdout in this mission.** All Mission 03 seeds are development
+  seeds; the confirmation seeds (3001-3020) are fresh but were chosen by us
+  and are not an independent holdout.
+- **Nine-seat bluffer weakness.** The Mission 01 QA kit is not in the
+  repository, so its exact method could not be rerun; the nine-seat bluffer
+  check here is a substitute.
+- **Latency.** The slowest decision seen was 162 ms (two benchmark queues
+  sharing the CPU). The 150 ms budget stops simulations, not other work, so a
+  much slower grading machine could exceed it; the arena deadline is 500 ms.
+- **Side pots.** They cannot arise with the tournament's equal stacks; they
+  are handled and tested with unequal stacks, but never exercised in a real
+  tournament run.
+
+## For the presentation (Max)
+
+1. **What was wrong.** Our 6-to-9 seat agent estimated its hand strength with
+   a placeholder, not an evaluator. It called a made straight "nothing"
+   (0.12) and folded the best possible hand in a real arena deal (seed 1194:
+   Ah Kc on 9-6-Q-T-J, 99.5% to win or tie). It also shrank every estimate by
+   10% per extra opponent, so against several opponents it almost never bet.
+2. **The fix.** A Monte Carlo estimate of our share of the pot against every
+   opponent still in the hand, using our hand evaluator (checked against
+   PokerKit on 60,000 hands): ties split, cards dealt without replacement,
+   exact enumeration of all 990 hands heads-up on the river.
+3. **What we learned.** Fixing the estimate alone was worth about +145
+   bb/100 against our test fields, and the Phase 2 loss against
+   value-heavy tables was not about calling too much: a 2x2x2 experiment
+   showed the stricter bet threshold (bet only above 80% equity) made us
+   check hands that calling stations would pay. Raising that threshold from
+   55% to 80% cost 162 bb/100 on that field; the raise cap cost nothing.
+4. **How we know.** Every change is one commit, measured against the
+   previous one on the same seeded deals; plans and pass/fail rules were
+   committed before the runs; correctness has 75+ automated tests, several
+   against an independent oracle (PokerKit or exact enumeration).
