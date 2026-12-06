@@ -1,9 +1,52 @@
-"""Team agent: heads-up tables go to HeadsUpAgent, bigger tables to the 6-9 agent."""
+"""Team agent: heads-up tables go to HeadsUpAgent, bigger tables to the 6-9 agent.
+
+The arena imports every team's agent.py into one Python process. A helper
+imported by bare name (``from cards import ...``) is cached in ``sys.modules``
+under that name and shared with every other submission, so another team's
+``cards.py`` could shadow ours, or ours could shadow theirs, and a submission
+would fail to load. Our helpers are therefore executed from this directory
+under team-unique module names, and ``sys.modules`` is restored afterwards.
+"""
 
 import importlib.util
+import sys
 from pathlib import Path
 
-from headsup_table import HeadsUpAgent
+_HERE = Path(__file__).resolve().parent
+_PREFIX = "djmm_holdem_"
+# Bare names our helper files use when they import each other.
+_SIBLINGS = ("cards", "headsup_table", "table_reader", "bluffing")
+
+
+def _load_local(*names):
+    """Execute helper files from this directory as fresh, team-private modules.
+
+    While they load, each helper is also visible under its bare name, so a
+    sibling import such as ``from cards import evaluate`` binds our file. The
+    previous ``sys.modules`` entries (possibly another team's) are restored.
+    """
+    saved = {name: sys.modules.pop(name, None) for name in _SIBLINGS}
+    loaded = {}
+    try:
+        for name in names:
+            spec = importlib.util.spec_from_file_location(
+                _PREFIX + name, _HERE / f"{name}.py"
+            )
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[_PREFIX + name] = module
+            sys.modules[name] = module
+            spec.loader.exec_module(module)
+            loaded[name] = module
+    finally:
+        for name, previous in saved.items():
+            if previous is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = previous
+    return loaded
+
+
+HeadsUpAgent = _load_local("cards", "headsup_table")["headsup_table"].HeadsUpAgent
 
 
 def _load_ring_agent():
@@ -40,4 +83,3 @@ class TeamAgent:
 
 def create_agent():
     return TeamAgent()
-
