@@ -1,0 +1,120 @@
+config,field,size,n,diff,se
+E1,value,all,10,147.014,11.192
+E1,stations,all,10,602.092,39.617
+E1,bluffers,all,10,8.463,4.857
+E1,mixed,all,10,43.666,9.482
+E1,synthetic,all,10,54.844,11.166
+E1,random,all,10,15.689,6.148
+E1,pooled,all,6,145.295,7.399
+E2,value,all,10,145.387,11.322
+E2,stations,all,10,601.556,39.691
+E2,bluffers,all,10,9.457,4.837
+E2,mixed,all,10,42.994,9.358
+E2,synthetic,all,10,55.38,10.398
+E2,random,all,10,15.737,5.898
+E2,pooled,all,6,145.085,7.374
+H1,value,all,10,145.068,11.333
+H1,stations,all,10,601.892,39.684
+H1,bluffers,all,10,9.904,5.188
+H1,mixed,all,10,50.375,11.981
+H1,synthetic,all,10,61.522,11.829
+H1,random,all,10,15.64,10.499
+H1,pooled,all,6,147.4,7.681
+H2,value,all,10,144.604,11.504
+H2,stations,all,10,601.865,39.667
+H2,bluffers,all,10,9.454,4.375
+H2,mixed,all,10,52.43,11.4
+H2,synthetic,all,10,60.395,11.107
+H2,random,all,10,15.34,11.241
+H2,pooled,all,6,147.348,7.646
+F100,value,all,10,-17.11,10.432
+F100,stations,all,10,391.769,30.251
+F100,bluffers,all,10,8.765,4.182
+F100,mixed,all,10,43.002,11.785
+F100,synthetic,all,10,50.664,12.415
+F100,random,all,10,8.709,12.393
+F100,pooled,all,6,80.967,6.429
+F010,value,all,10,136.314,10.943
+F010,stations,all,10,580.323,36.749
+F010,bluffers,all,10,9.576,4.356
+F010,mixed,all,10,51.012,10.456
+F010,synthetic,all,10,60.934,10.395
+F010,random,all,10,12.766,11.429
+F010,pooled,all,6,141.821,7.144
+F001,value,all,10,143.085,11.456
+F001,stations,all,10,601.572,39.621
+F001,bluffers,all,10,9.454,4.375
+F001,mixed,all,10,52.697,11.253
+F001,synthetic,all,10,60.474,11.095
+F001,random,all,10,15.34,11.241
+F001,pooled,all,6,147.104,7.631
+F110,value,all,10,-25.984,8.151
+F110,stations,all,10,356.207,25.116
+F110,bluffers,all,10,8.887,4.173
+F110,mixed,all,10,38.972,11.272
+F110,synthetic,all,10,50.582,12.2
+F110,random,all,10,8.663,11.844
+F110,pooled,all,6,72.888,5.605
+F101,value,all,10,-19.204,9.634
+F101,stations,all,10,391.379,30.2
+F101,bluffers,all,10,8.765,4.182
+F101,mixed,all,10,42.438,12.163
+F101,synthetic,all,10,50.744,12.402
+F101,random,all,10,8.709,12.393
+F101,pooled,all,6,80.472,6.407
+F011,value,all,10,135.627,10.944
+F011,stations,all,10,580.323,36.749
+F011,bluffers,all,10,9.576,4.356
+F011,mixed,all,10,51.012,10.456
+F011,synthetic,all,10,61.023,10.383
+F011,random,all,10,12.766,11.429
+F011,pooled,all,6,141.721,7.143
+F111,value,all,10,-26.912,7.823
+F111,stations,all,10,356.207,25.116
+F111,bluffers,all,10,8.887,4.173
+F111,mixed,all,10,38.791,11.278
+F111,synthetic,all,10,50.671,12.184
+F111,random,all,10,8.663,11.844
+F111,pooled,all,6,72.718,5.591
+bet threshold (B),value,all,10,-162.21,11.215
+bet threshold (B),stations,all,10,-217.13,16.526
+bet threshold (B),bluffers,all,10,-0.689,0.829
+bet threshold (B),mixed,all,10,-10.987,3.089
+bet threshold (B),synthetic,all,10,-10.041,5.39
+bet threshold (B),random,all,10,-5.367,4.02
+raise threshold (R),value,all,10,-8.082,2.611
+raise threshold (R),stations,all,10,-28.381,5.694
+raise threshold (R),bluffers,all,10,0.122,0.122
+raise threshold (R),mixed,all,10,-2.695,1.589
+raise threshold (R),synthetic,all,10,0.233,1.167
+raise threshold (R),random,all,10,-1.309,1.15
+raise cap (C),value,all,10,-1.307,0.704
+raise cap (C),stations,all,10,-0.171,0.115
+raise cap (C),bluffers,all,10,0.0,0.0
+raise cap (C),mixed,all,10,-0.119,0.083
+raise cap (C),synthetic,all,10,0.084,0.09
+raise cap (C),random,all,10,0.0,0.0
+B x R,value,all,10,-0.209,1.038
+B x R,stations,all,10,-6.986,2.068
+B x R,bluffers,all,10,0.0,0.0
+B x R,mixed,all,10,-1.144,0.959
+B x R,synthetic,all,10,-0.311,0.464
+B x R,random,all,10,1.264,0.902
+B x C,value,all,10,-0.204,0.198
+B x C,stations,all,10,-0.024,0.024
+B x C,bluffers,all,10,0.0,0.0
+B x C,mixed,all,10,-0.253,0.207
+B x C,synthetic,all,10,0.0,0.0
+B x C,random,all,10,0.0,0.0
+R x C,value,all,10,0.5,0.401
+R x C,stations,all,10,0.171,0.115
+R x C,bluffers,all,10,0.0,0.0
+R x C,mixed,all,10,0.029,0.091
+R x C,synthetic,all,10,0.005,0.005
+R x C,random,all,10,0.0,0.0
+B x R x C,value,all,10,0.084,0.129
+B x R x C,stations,all,10,0.024,0.024
+B x R x C,bluffers,all,10,0.0,0.0
+B x R x C,mixed,all,10,0.162,0.217
+B x R x C,synthetic,all,10,-0.0,0.0
+B x R x C,random,all,10,0.0,0.0

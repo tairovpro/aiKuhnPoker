@@ -123,3 +123,26 @@ A configuration is shortlisted for independent QA only if all hold:
   meets criterion 3, the shortlist is empty and A2 stays the recommendation.
 - Criteria are not changed after results are seen. Any deviation is logged
   here with its reason, before the affected result is used.
+
+## M3-D10. Screening results and the shortlist (2026-12-06, before confirmation)
+
+- **Screening** (seeds 1-10, six fields, 68 runs plus A2): every run had zero
+  timeouts, invalid actions and crashes; worst act() p99 39.9 ms and worst
+  single decision 162.3 ms (two benchmark queues sharing the CPU).
+- **Correctness chain against A2, pooled:** E1 +145.29 ± 7.40, E2 +145.09,
+  H1 +147.40, H2 +147.35. Each step against the previous: E2 -0.21 ± 0.45,
+  H1 +2.32 ± 1.81, H2 -0.05 ± 0.77 (the equity fix carries the gain).
+- **Factorial main effects** (A2 level to A3 level): bet threshold -162.21 ±
+  11.22 on value and -217.13 ± 16.53 on stations; raise threshold -8.08 ±
+  2.61 and -28.38 ± 5.69; raise cap about zero everywhere. A3's policy (F111)
+  is -26.91 ± 7.82 against A2 on the value field.
+- **Criteria 1-3 on screening:** met by E1, E2, H1, H2, F001, F010, F011,
+  F100 and F101 (F100 and F101 only narrowly on the value field); not met by
+  F110 and F111 (value field below -2 SE). Criterion 1's validator and test
+  checks are completed for every shortlisted configuration before it is
+  recommended.
+- **Shortlist by pooled screening difference (M3-D9):** H1 (+147.40), H2
+  (+147.35), F001 (+147.10). They advance to confirmation on seeds 3001-3020
+  with A2 as the control, plus the nine-seat bluffer check. The three are
+  statistically indistinguishable on screening; the confirmation decides
+  criteria 4 and 5 for each, nothing else changes.
