@@ -100,7 +100,8 @@ Decision-level diagnostics and chips in changed hands:
 1. **What was wrong.** Our 6-to-9 seat agent estimated its hand strength with
    a placeholder, not an evaluator. It called a made straight "nothing"
    (0.12) and folded the best possible hand in a real arena deal (seed 1194:
-   Ah Kc on 9-6-Q-T-J, 99.5% to win or tie). It also shrank every estimate by
+   Ah Kc on 9-6-Q-T-J, which beats 981 of the 990 possible opposing hands and
+   ties the other 9; equity 99.5%). It also shrank every estimate by
    10% per extra opponent, so against several opponents it almost never bet.
 2. **The fix.** A Monte Carlo estimate of our share of the pot against every
    opponent still in the hand, using our hand evaluator (checked against
