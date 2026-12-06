@@ -1,9 +1,12 @@
 # Strategy
 
-What the agent does today (`main` = `e0e23a3`; the Phase 1 fixes replay
-identically over 10 seeds), how well it does, where it is weak, and the plan
-for Phase 2. Numbers come from the 10-seed field benchmark in
-[benchmarks/baseline/summary.md](../benchmarks/baseline/summary.md);
+What the agent does on `feature/phase2-multiway` (A4 = `d79a3eb`), how well
+it does, where it is weak, and what comes next. The heads-up policy and the
+preflop charts are unchanged from `main` (`e0e23a3`) and serve as controls;
+the ring agent's play after the flop, its opponent statistics and the
+reliability safeguards changed in Phase 2. Baseline numbers are in
+[benchmarks/baseline/summary.md](../benchmarks/baseline/summary.md), Phase 2
+numbers in [benchmarks/phase2/summary.md](../benchmarks/phase2/summary.md);
 defects are referenced by their IDs in
 [ENGINEERING_AUDIT.md](ENGINEERING_AUDIT.md).
 
@@ -45,7 +48,9 @@ of the time or less).
 **Equity.** Rejection sampling: up to 4,000 draws to accept 500 opponent
 hands according to the range weights, evaluated with `cards.evaluate`. The
 random generator is seeded from hand id, seat and history length, so the same
-situation always gets the same answer.
+situation always gets the same answer. Since Phase 2 the work is capped at
+4,500 draws per decision and by a 150 ms wall-clock budget; neither changes a
+decision in normal play (identical 10-seed replay).
 
 **Preflop.**
 
@@ -77,8 +82,8 @@ becomes all-in.
 
 ## 3 to 9 seats: `RangeChartAgent`
 
-The idea: tight, position-aware, raise-or-fold preflop charts, and a simple
-made-hand table after the flop.
+The idea: tight, position-aware, raise-or-fold preflop charts and, since
+Phase 2, multiway equity against the price of calling after the flop.
 
 **Preflop.**
 
@@ -89,7 +94,7 @@ made-hand table after the flop.
   AQs+, AKo, otherwise check.
 - Facing one raise: classify the raiser's position as early, middle or late,
   shift one step looser if their raise rate is above 25.5% or tighter if
-  below 10.2% (prior 17%, 20 pseudo-hands; but see A4), then 3-bet the
+  below 10.2% (prior 17%, 20 pseudo-hands; per player id since Phase 2), then 3-bet the
   bucket's value range (3x in position, 4x out, plus one per cold caller, at
   most two) or call its calling range (big-blind defence ranges in the BB,
   one step tighter in the SB) if the call is at most 25% of the stack or the
@@ -102,11 +107,28 @@ made-hand table after the flop.
 - A push/fold mode for stacks of 12 bb or less never runs, because every hand
   starts at 100 bb (A10).
 
-**After the flop** (placeholder, A5). A fixed equity per hand type (0.8 strong
-made hands, 0.6 top pair, 0.12 for anything else, including straights),
-discounted by 0.9 per extra opponent. Unopened: bet 60% of the pot at 0.55
-or more. Facing a bet: raise 75% at 0.78 or more, call when equity beats pot
-odds by 0.03.
+**After the flop** (Phase 2, `multiway.py`). Until Phase 1 this was a
+placeholder: a fixed equity per hand type (0.12 for anything without a pair or
+flush, straights included), discounted by 0.9 per extra opponent. It folded
+the nut straight in the seed-1194 hand. Now:
+
+- **Equity** is our share of the pot at showdown against every opponent still
+  in the hand (all-in players included), each holding a uniformly random hand:
+  600 seeded Monte Carlo draws dealing opponents and the rest of the board
+  without replacement, wins 1, losses 0, k-way ties 1/k, ranked by the
+  validated `cards.evaluate`; exact enumeration of all 990 hands heads-up on
+  the river. Bounded by the 150 ms decision budget.
+- **Nobody has bet:** bet 60% of the pot at equity 0.80 or more, otherwise
+  check. Never bluffs.
+- **Facing a bet:** raise 75% of pot plus call at 0.92 or more, at most once
+  per street. Otherwise call when the call gains chips:
+  `equity * (pot + cost) - cost > 0` when the call ends all betting (river
+  with nobody left to act, every opponent all-in, or our call puts us all-in),
+  or above a margin of 0.03 of the pot after calling when more betting can
+  follow.
+- Uniform hands overstate our chances against players who bet, so these
+  thresholds are strict (calibrated before any benchmark; see D22). The
+  action-conditioned alternative is the separate experiment C1.
 
 ## Not wired in yet
 
@@ -148,63 +170,58 @@ agent folds most hands preflop: it made 622 flop decisions in 10,260 six-seat
 hands and 87 in 10,260 nine-seat hands. Against the class, its postflop play
 (A5) and blind defence should matter far more.
 
-## Weaknesses, most costly first
+## Weaknesses, most costly first (after Phase 2)
 
-1. **Ring postflop** is a placeholder (A5): straights, kickers and board
-   pairing are ignored, and it never bluffs.
-2. **Ring opponent model** mixes players (A4), so its range adjustments are
-   noise.
+1. **Uniform opponent ranges.** The ring agent's equity assumes every live
+   opponent holds a random hand, which overstates our chances against players
+   who bet or raise. The thresholds are strict to compensate; the
+   action-conditioned experiment (C1) tests the alternative.
+2. **No bluffing or hand reading in ring games.** The ring agent bets only
+   for value and never uses `TableReader` or `Bluffer` (A6).
 3. **No cross-match learning**: the arena creates a fresh agent each match,
    so every heads-up match starts from the priors and has 171 hands (in a
    10-team field) to learn in. The priors deserve tuning.
-4. **Showdown statistics** see only 88% of showdown hands (A11), biased
+4. **Ring statistics see part of each hand**: only preflop actions before our
+   own preflop decisions are counted (the public history has no streets).
+5. **Showdown statistics** see only 88% of showdown hands (A11), biased
    toward winners.
-5. **Reliability edge cases**: hidden timeouts on Linux (A3), no time budget
-   (A9).
 
-## Phase 2 plan
+## Phase 2 (done)
 
-Rules: one change per commit; every change explainable in this file and in
-[DECISION_LOG.md](DECISION_LOG.md); measured before merging; nothing tuned to
-one seed or only to the random field.
+Reliability (A2), multiway equity and call EV (A3) and stable opponent
+identity (A4), each in its own commit with regression tests, validated on
+both arenas and measured on paired seeds against the random field and four
+synthetic lineups; see [benchmarks/phase2/summary.md](../benchmarks/phase2/summary.md).
 
-**P0, reliability (small, ship first).**
+## Next phase (proposal)
 
-1. Re-raise `TimeoutError` in both `act` methods (A3).
-2. Time-box Monte Carlo at about 150 ms (A9).
-3. Forward `new_match` and `match_finished`; set `self.me` in `new_hand`
-   (A7, A8).
-4. Key ring statistics by player id (A4).
-
-Items 1 to 3 should replay identically to the baseline (`compare_runs.py`);
-item 4 changes decisions and is measured like P1.
-
-**P1, strength (only with measurement).**
-
-1. Ring postflop: Monte Carlo equity against every live opponent, with each
-   opponent's hand drawn from the range their preflop action implies (the
-   same charts, widened for random-looking players), reusing the validated
-   `cards.evaluate` and the heads-up sampling code; decisions by EV against
-   pot odds instead of fixed thresholds.
-2. Integrate `TableReader` (fold-to-bet estimates per player) and `Bluffer`
-   behind a switch, starting with ring postflop, where the agent never bluffs.
-3. Preflop review: steal and blind-defence ranges, which the random field does
-   not test.
-
-**P2, hygiene.** A package layout instead of the loader shim, Kuhn files to
-`legacy/kuhn/`, a CI job running `tools/validate_official.py`.
-
+1. **Hand reading in ring games**: conditioned ranges (if C1 holds up),
+   then per-street updates from betting actions, with streets recovered by
+   the validated `table_reader.street_split`.
+2. **`TableReader` and `Bluffer`** behind a switch in ring postflop, after
+   fixing `bluffing.py`'s import at hand time (A6) and loading both through
+   the isolated loader.
+3. **Heads-up**: tune the priors on synthetic heads-up opponents; keep the
+   board after an all-in (rest of A8).
+4. **Preflop review** of steal and blind-defence ranges against non-random
+   opponents, without retuning every chart at once.
+5. **Hygiene**: package layout instead of the loader, Kuhn files to
+   `legacy/kuhn/`, a CI job running `tools/validate_official.py` and
+   `tests_djmm`.
 ## How a change is accepted
 
-1. The official validator passes (`tools/validate_official.py`).
-2. The audit shows no new FAIL (`tools/audit_checks.py`).
-3. A 10-seed field benchmark with the baseline's seeds (1 to 10), so both
-   runs face the same schedule and seeded deals. Report the per-seed
-   difference in bb/100, overall and per table size, with its standard
-   error. Accept an improvement larger than twice that standard error, or a
-   behavior-neutral change shown identical by `compare_runs.py`.
-4. Zero timeouts, invalid actions and crashes; heads-up p99 latency under
+1. The official validator passes (`tools/validate_official.py`), on the
+   revision and on the clean submission built from it
+   (`tools/build_submission.py`).
+2. The regression tests pass under both arenas (`python -m pytest
+   tests_djmm`), and the audit shows no new FAIL (`tools/audit_checks.py`).
+3. A behavior-preserving change replays the benchmark identically, decision
+   by decision (`tools/compare_runs.py`).
+4. A behavior change is measured with paired 10-seed benchmarks (seeds 1-10)
+   on the random field and the synthetic lineups, reporting the mean per-seed
+   difference in bb/100 with its standard error, overall and per table size
+   (`tools/paired_compare.py`).
+5. Zero timeouts, invalid actions and crashes; act() p99 latency under
    100 ms.
-5. A second opponent pool beyond random agents, so the change does not just
-   fit the random field: the arena's AlwaysRaise agent, a calling station, a
-   tight-aggressive rules bot, and our own baseline `e0e23a3`.
+6. The final choice is checked once on fresh seeds and lineups never used for
+   tuning, under a rule written down before those runs (D25).

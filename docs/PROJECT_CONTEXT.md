@@ -29,7 +29,7 @@ documentation.
 
 | What | Where | Version used |
 | :--- | :--- | :--- |
-| Team repository | https://github.com/tairovpro/aiKuhnPoker | `main` = `e0e23a3` (the Phase 1 baseline); Phase 1 work is on `feature/math-integration` |
+| Team repository | https://github.com/tairovpro/aiKuhnPoker | `main` = `e0e23a3` (the Phase 1 baseline); Phase 1 work is on `feature/math-integration` (pull request 2), Phase 2 on `feature/phase2-multiway` |
 | Arena (tournament code) | https://github.com/grieggs/AIPokerArena | `6fcd8d3c84199ce27bf7f4396e981ba380cb33e2` (`main`, 2026-12-02), 2 to 9 seats |
 | Submission template | https://github.com/DrGrieggs/PokerAgentSubmissionTemplate | `c3091ae988c6b36f9b1f64586cb14074f932ce4a` (2026-12-02) |
 | Arena pinned by the template's `requirements-dev.txt`, used by its `validate_submission.py` | same arena repository | `42a81e9515fbf5111a555dec0445f41e148d6c8a`, 2 to 6 seats only |
@@ -47,16 +47,18 @@ and `metadata.json` from it.
 
 | File | Role | Used at runtime |
 | :--- | :--- | :--- |
-| `agent.py` | `create_agent()` returns `TeamAgent`, which sends 2-seat hands to `HeadsUpAgent` and 3+ seats to `RangeChartAgent` | yes |
-| `headsup_table.py` | `HeadsUpAgent`: opponent model, Monte Carlo equity against the opponent's range, pot odds | yes, as module `djmm_holdem_headsup_table` |
-| `cards.py` | 7-card hand evaluator, heads-up preflop ranking (`HU_ORDER`, `PERCENTILE`) | yes, as module `djmm_holdem_cards` |
-| `6to9table.py` | `RangeChartAgent`: positional preflop charts, placeholder postflop | yes, executed by path as `table6to9` |
+| `agent.py` | `create_agent()` returns `TeamAgent`, which sends 2-seat hands to `HeadsUpAgent` and 3+ seats to `RangeChartAgent`; loads every helper below under a team-private name | yes |
+| `headsup_table.py` | `HeadsUpAgent`: opponent model, Monte Carlo equity against the opponent's range, pot odds | yes, as `djmm_holdem_headsup_table` |
+| `cards.py` | 7-card hand evaluator, heads-up preflop ranking (`HU_ORDER`, `PERCENTILE`) | yes, as `djmm_holdem_cards` |
+| `6to9table.py` | `RangeChartAgent`: positional preflop charts; after the flop, multiway equity against the price of calling (Phase 2) | yes, as `djmm_holdem_6to9table` |
+| `multiway.py` | multiway showdown equity, terminal call EV, when a call ends the betting (Phase 2) | yes, as `djmm_holdem_multiway` |
+| `safeguards.py` | the arena's timeout class to re-raise, the 150 ms decision budget (Phase 2) | yes, as `djmm_holdem_safeguards` |
 | `table_reader.py` | `TableReader`: per-player profiles, board texture, fold probabilities | **no** |
 | `bluffing.py` | `Bluffer`: EV-based bluff choice and frequency control | **no** |
 | `KingStrategy`, `jackfunction.py`, `queen_agent.py`, `math strategy.py` | earlier Kuhn-poker assignments | no |
 | `metadata.json` | team `DJMM`, agent `DJMM Holdem`, game `holdem`, version `0.1.0` | parsed by the loader |
 | `requirements.txt` | no extra packages | n/a |
-| `benchmarks/`, `tools/`, `docs/` | measurement and audit tooling, results, these documents | no |
+| `benchmarks/`, `tools/`, `docs/`, `tests_djmm/` | measurement, audit and submission tooling, results, these documents, our regression tests | no |
 
 ## Arena rules that matter for strategy
 
@@ -171,6 +173,27 @@ git archive --format=zip -o .work/tmp/rev.zip HEAD
 Expand-Archive .work/tmp/rev.zip -DestinationPath .work/validation/rev-export
 & $py tools/audit_checks.py --submission .work/validation/rev-export --arena .work/external/AIPokerArena --markdown .work/tmp/audit_checks.md --scratch .work/tmp/audit
 ```
+
+Regression tests (outside `tests/`, so the template's validator never runs
+them), under the current arena and under the template-pinned one:
+
+```powershell
+& $py -m pytest tests_djmm -q -p no:cacheprovider
+& .work/validation/HEAD/.venv/Scripts/python.exe -m pytest tests_djmm -q -p no:cacheprovider
+```
+
+A clean submission directory (only the runtime files and a `MANIFEST.txt`),
+checked independently of the repository:
+
+```powershell
+& $py tools/build_submission.py --rev HEAD --out .work/submission/HEAD
+& $py tools/validate_official.py --template .work/external/PokerAgentSubmissionTemplate --uv $uv --submission .work/submission/HEAD --out .work/validation/clean-HEAD
+& $py tools/fixture_1194.py .work/submission/HEAD
+```
+
+Benchmarks against other opponents use `--lineup` (see `LINEUPS` in
+`benchmarks/run_field_benchmark.py`), and `tools/paired_compare.py CONTROL
+CANDIDATE` gives paired bb/100 differences with standard errors.
 
 ## Open questions
 

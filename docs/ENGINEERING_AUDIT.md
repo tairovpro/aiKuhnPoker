@@ -1,7 +1,8 @@
-# Engineering audit (Phase 1)
+# Engineering audit
 
-Audit of the team agent at `main` = `e0e23a3`, and of the fixes made on
-`feature/math-integration`. Every result below comes from a command that was
+Audit of the team agent at `main` = `e0e23a3`, of the Phase 1 fixes on
+`feature/math-integration` and of the Phase 2 fixes on
+`feature/phase2-multiway` (status updated after Phase 2). Every result below comes from a command that was
 run; the commands are in [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md#reproducing).
 
 ## Method
@@ -19,7 +20,8 @@ run; the commands are in [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md#reproducing).
   engine (`HoldemHand`), driven by the harness. It never reads hidden cards
   of a live game, referee internals or instructor replays. Results:
   [baseline](../benchmarks/baseline/audit_checks.md),
-  [after the Phase 1 fixes](../benchmarks/phase1-fixes/audit_checks.md).
+  [after the Phase 1 fixes](../benchmarks/phase1-fixes/audit_checks.md),
+  [after Phase 2](../benchmarks/phase2/audit_checks.md).
 - **Field benchmark.** `benchmarks/run_field_benchmark.py` runs the official
   `run_table_tournament` against the arena's nine seeded random agents, 10
   master seeds, at tournament scale. See
@@ -39,13 +41,13 @@ is context for strategy work.
 | :--- | :--- | :--- | :--- |
 | A1 | Blocker | Official validator fails at code quality: 37 ruff errors | **Fixed** in `889bb16` |
 | A2 | Blocker | Helper modules imported by bare name collide with other teams' modules in the shared tournament process | **Fixed** in `a6e7507` |
-| A3 | Medium | The POSIX deadline interrupt is swallowed by `except Exception` | Open, P0 |
-| A4 | Medium | `RangeChartAgent` keys opponent raise statistics by seat, not player | Open, P0 |
-| A5 | Medium | Multiway postflop equity is a placeholder; a made straight counts as nothing | Open, P1 |
-| A6 | Low | `TableReader` and `Bluffer` are not integrated, and `bluffing.py` imports at hand time | Open, P1 |
-| A7 | Low | `TeamAgent` does not forward `new_match` / `match_finished` | Open, P0 |
-| A8 | Low | `HeadsUpAgent` learns its own id and the board only inside `act` | Open, P0 |
-| A9 | Low | Monte Carlo equity has no clock check | Open, P0 |
+| A3 | Medium | The POSIX deadline interrupt is swallowed by `except Exception` | **Fixed** in `6e125de` |
+| A4 | Medium | `RangeChartAgent` keys opponent raise statistics by seat, not player | **Fixed** in `d79a3eb` |
+| A5 | Medium | Multiway postflop equity is a placeholder; a made straight counts as nothing | **Fixed** in `9139417` (uniform ranges) |
+| A6 | Low | `TableReader` and `Bluffer` are not integrated, and `bluffing.py` imports at hand time | Open (out of scope in Phase 2) |
+| A7 | Low | `TeamAgent` does not forward `new_match` / `match_finished` | **Fixed** in `f2b5288` |
+| A8 | Low | `HeadsUpAgent` learns its own id and the board only inside `act` | Identity **fixed** in `893f4a1`; board still open |
+| A9 | Low | Monte Carlo equity has no clock check | **Fixed** in `54d9224` |
 | A10 | Info | Push/fold and the heads-up branch of `RangeChartAgent` never run | Documented |
 | A11 | Info | PokerKit reveals 88.2% of showdown hands, so showdown statistics are biased | Documented |
 | A12 | Info | Kuhn-era files sit in the submission root | Open, P2 |
@@ -249,3 +251,27 @@ to `legacy/kuhn/` (P2).
 | `a6e7507` | A2: load helper modules under team-unique names | identical over 10 seeds |
 | `4730c81` | Audit tool patches the module the agent actually loaded | tooling only |
 | `f7289ee` | `tools/compare_runs.py`, `tools/validate_official.py` | tooling only |
+
+## Phase 2 fixes
+
+Branch `feature/phase2-multiway`, one commit per change; every revision
+passes the official validator (template `c3091ae`, arena pin `42a81e9`) and
+the current arena's contract check (`6fcd8d3`, 9 of 9), and its regression
+tests in `tests_djmm/` pass under both arenas. Paired benchmark results are in
+[benchmarks/phase2/summary.md](../benchmarks/phase2/summary.md).
+
+| Finding | Commit | Fix | Evidence |
+| :--- | :--- | :--- | :--- |
+| A3 | `6e125de` | `safeguards.DEADLINE_ERRORS` = (`arena.match.timeout.ActionTimeoutError`, `TimeoutError`), re-raised by both `act()` methods before the broad handler | both agents re-raise both types and still fall back on other errors; in a real `run_match` with a simulated alarm the referee records timeouts, not crashes, at 2 and 6 seats; audit check PASS |
+| A9 | `54d9224` | heads-up work limit (4,500 draws per decision, both passes) and a 150 ms wall-clock budget read every 16 draws, with a safe fallback | fake-clock tests stop the simulation after 32 draws and at 0 draws; 10-seed replay identical to A1 (0 of 29,454 hands changed) |
+| A7 | `f2b5288` | `TeamAgent` broadcasts `new_match` and `match_finished` to both sub-agents | spies receive both hooks, also through the arena's loader; audit check PASS; replay identical to A1 |
+| A8 | `893f4a1` | `HeadsUpAgent.new_hand` records our player id | a hand we never act in now updates the opponent model; 117 of 29,469 hands changed, all heads-up, as intended |
+| A5 | `9139417` | `multiway.py`: Monte Carlo share of the pot against every live opponent (uniform hands, ties split 1/k, exact on the heads-up river), terminal call EV, `closes_betting`; ring `post()` uses it with thresholds 0.80 (bet) and 0.92 (raise) | `cards.evaluate` agrees with PokerKit; exact river equity equals a PokerKit enumeration; Monte Carlo matches an exact turn enumeration; the seed-1194 nut straight is never folded (A1 and A2 fold it, A3 raises to 33: `tools/fixture_1194.py`) |
+| A4 | `d79a3eb` | ring statistics keyed by `player_id`, seat kept only for position | statistics follow a player across seats and count each player once per hand; audit check PASS |
+
+Still open: A6 (`TableReader`/`Bluffer` integration, deliberately out of
+scope), the board half of A8, A10-A12. Two limitations are documented in the
+code rather than fixed: uniform ranges overstate our equity against players
+who bet (tested separately as the conditioned-range experiment C1), and the
+ring agent only counts preflop actions seen before its own preflop decisions,
+because the public history has no street markers.
