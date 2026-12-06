@@ -98,8 +98,9 @@ bet (value field: 13,748 of 13,845 for H2), which is why value betting
 dominates there. Bet sizes are the fixed 60% of the pot in every
 configuration (median 0.60, quartiles 0.58-0.61); raises are 75% of pot plus
 call (median increment 0.75 on value, 0.59 on stations, where all-in caps
-apply). A2 never bets into calling stations at 6 and 9 seats: its placeholder
-equity, discounted by 0.9 per extra opponent, rarely reached 0.55 multiway.
+apply). On the stations field A2 never bet when nobody had bet at 6 and 9
+seats: with several calling stations in every pot, its placeholder equity,
+discounted by 0.9 per extra opponent, never reached 0.55.
 
 Chips in hands whose decisions changed (paired seeds; first changed decision):
 
