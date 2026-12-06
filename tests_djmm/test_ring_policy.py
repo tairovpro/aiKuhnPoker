@@ -120,3 +120,45 @@ def test_nine_seat_postflop_decision_is_legal(loaded):
     play(hand, *[Call()] * 8, Check())  # everyone limps, big blind checks
     o, legal = decision(hand)
     assert is_legal(hand, team.act(o, legal))
+
+
+# ---- E2: exact EV only when the call ends the betting (Mission 03A.1) ---------
+def test_terminal_river_call_uses_exact_ev(loaded, monkeypatch):
+    ring, _, team = ring_module(loaded)
+    spy_on_equity(monkeypatch, ring, value=0.30)  # price 9/32 = 0.281
+    o, legal = decision(seed_1194_river())
+    assert isinstance(team.ring.act(o, legal), Call)  # EV 0.30 * 32 - 9 > 0
+    monkeypatch.setattr(ring, "TERMINAL_EV", False)  # E1: margin rule
+    assert isinstance(team.ring.act(o, legal), Fold)  # 0.30 < 0.281 + 0.03
+
+
+def test_a_player_behind_keeps_the_margin_rule(loaded, monkeypatch):
+    ring, _, team = ring_module(loaded)
+    spy_on_equity(monkeypatch, ring, value=0.27)  # price 9/36 = 0.25
+    o, legal = decision(seed_1194_river(three_way=True))
+    assert isinstance(team.ring.act(o, legal), Fold)  # needs 0.28
+
+
+def test_going_all_in_with_a_player_behind_is_not_terminal(loaded, monkeypatch):
+    """A3 treated any call that put us all-in as terminal (Mission 03A.1)."""
+    ring, _, team = ring_module(loaded)
+    hand = HoldemHand(["p0", "p1", "hero"], seed=3, hand_id="allin-behind")
+    play(hand, Call(), Call(), Check())  # everyone limps
+    play(hand, Check(), RaiseTo(198))  # flop: p0 checks, p1 moves all-in
+    o, legal = decision(hand)
+    assert o.players[2].stack == o.amount_to_call == 198  # calling is all-in
+    spy_on_equity(monkeypatch, ring, value=0.50)  # price 198/402 = 0.4925
+    assert isinstance(team.ring.act(o, legal), Fold)  # p0 can still act: needs 0.52
+
+
+def test_partial_call_is_valued_on_the_pot_we_can_win(loaded, monkeypatch):
+    ring, _, team = ring_module(loaded)
+    hand = HoldemHand(["hero", "villain"], seed=5, hand_id="partial-flop",
+                      starting_stacks=(60, 200))
+    play(hand, Call(), Check(), Check(), RaiseTo(100))  # flop bet over our stack
+    o, legal = decision(hand)
+    assert o.amount_to_call == 100 and o.players[0].stack == 58
+    spy_on_equity(monkeypatch, ring, value=0.45)
+    # Eligible pot 120 (60 each): 0.45 * 120 - 58 < 0. The whole pot plus the
+    # call (162) would wrongly show a profit.
+    assert isinstance(team.ring.act(o, legal), Fold)

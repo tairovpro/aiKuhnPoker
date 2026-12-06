@@ -6,7 +6,7 @@ from collections import defaultdict
 
 from arena import Call, Check, Fold, RaiseTo
 
-from multiway import live_opponents, showdown_equity
+from multiway import call_ev, classify_call, live_opponents, showdown_equity
 from safeguards import DEADLINE_ERRORS, Budget
 
 R = "23456789TJQKA"
@@ -152,6 +152,10 @@ BET_EQ = 0.55  # bet 60% of the pot when nobody has bet (A2: 0.55)
 RAISE_EQ = 0.78  # raise 75% of pot + call when facing a bet (A2: 0.78)
 RAISE_CAP = None  # most raises of ours per street; None = no limit (A2)
 CALL_MARGIN = 0.03  # equity above the price required to call (A2: 0.03)
+# When the call ends all betting into the pot we contest (multiway.classify_call),
+# call on its exact showdown EV over the chips we can win; otherwise keep the
+# margin rule. False reproduces E1 (margin rule everywhere).
+TERMINAL_EV = True
 
 
 class RangeChartAgent:
@@ -294,10 +298,13 @@ class RangeChartAgent:
         return self.call_or_fold(o, L, eq)
 
     def call_or_fold(self, o, L, eq):
-        to = o.amount_to_call
-        if eq >= to / (o.pot + to) + CALL_MARGIN:
-            return pick(L, Call, Check, Fold)
-        return pick(L, Check, Fold)
+        c = classify_call(o)
+        gain = call_ev(eq, c.eligible_pot, c.cost)  # chips if it went to showdown
+        if TERMINAL_EV and c.terminal:
+            ok = gain > 0
+        else:  # more betting can follow: A2's margin over the price
+            ok = gain >= CALL_MARGIN * c.eligible_pot
+        return pick(L, Call, Check, Fold) if ok else pick(L, Check, Fold)
 
 
 def create_agent():
