@@ -134,6 +134,10 @@ class HeadsUpAgent:
 
     def new_hand(self, observation=None):
         self.board = ()
+        if observation is not None:
+            # Known before our first action, so a hand we never act in (the
+            # small blind folds to us) still updates the opponent model.
+            self.me = observation.player_id
 
     def opp(self, pid):
         if pid not in self.opps:

@@ -3,8 +3,9 @@
 import itertools
 
 import pytest
-from arena import Call, Check
+from arena import Call, Check, Fold
 from arena.api.results import MatchContext, MatchResult
+from arena.games.holdem import HoldemHand
 from arena.match import referee
 from arena.match.runner import run_match
 from arena.match.timeout import ActionTimeoutError
@@ -13,6 +14,7 @@ from conftest import (
     decision,
     heads_up_flop,
     is_legal,
+    play,
     six_seat_preflop,
     stage_submission,
 )
@@ -190,3 +192,20 @@ def test_arena_loader_forwards_lifecycle_hooks(tmp_path, monkeypatch):
     agent.new_match(CONTEXT)
     agent.match_finished(RESULT)
     assert all(len(spy.calls) == 2 for spy in spies)
+
+# ---- heads-up identity -------------------------------------------------------------
+def test_new_hand_sets_heads_up_identity(loaded):
+    _, team = loaded
+    hand = HoldemHand(["villain", "hero"], seed=3, hand_id="hu-id")
+    team.new_hand(hand.observe(1))
+    assert team.hu.me == "hero"
+
+
+def test_a_hand_we_never_act_in_still_teaches_the_opponent_model(loaded):
+    _, team = loaded
+    hand = HoldemHand(["hero", "villain"], seed=3, hand_id="hu-fold")
+    team.new_hand(hand.observe(0))  # hero is the big blind (seat 0)
+    play(hand, Fold())  # the small blind folds at once; hero never acts
+    team.hand_finished(hand.result())
+    stats = team.hu.opps["villain"]
+    assert (stats.hands, stats.open_n, stats.open_r) == (1, 1, 0)
