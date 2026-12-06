@@ -151,7 +151,7 @@ def rz(o, L, target, tot, jf=0.4):
 # one factor at a time.
 BET_EQ = 0.55  # bet 60% of the pot when nobody has bet (A2: 0.55)
 RAISE_EQ = 0.78  # raise 75% of pot + call when facing a bet (A2: 0.78)
-RAISE_CAP = None  # most raises of ours per street; None = no limit (A2)
+RAISE_CAP = 1  # most raises of ours per street (candidate F001; A2: no limit)
 CALL_MARGIN = 0.03  # equity above the price required to call (A2: 0.03)
 # When the call ends all betting into the pot we contest (multiway.classify_call),
 # call on its exact showdown EV over the chips we can win; otherwise keep the
