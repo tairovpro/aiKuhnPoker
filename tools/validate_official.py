@@ -10,6 +10,8 @@ metadata.json). Nothing in the template is modified.
     python tools/validate_official.py --template PATH/TO/PokerAgentSubmissionTemplate \
         --uv PATH/TO/uv --rev HEAD --out .work/validation/HEAD
 
+With ``--submission DIR`` the files of an already built submission directory
+(see ``tools/build_submission.py``) are overlaid instead of a git revision.
 The staging directory must be new or disposable; it is recreated.
 """
 
@@ -47,6 +49,9 @@ def main() -> int:
         "--repo", type=Path, default=Path(__file__).resolve().parents[1]
     )
     parser.add_argument("--rev", default="HEAD")
+    parser.add_argument(
+        "--submission", type=Path, help="overlay this directory instead of --rev"
+    )
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
 
@@ -59,7 +64,11 @@ def main() -> int:
         r"AIPokerArena\.git@([0-9a-f]{40})",
         (out / "requirements-dev.txt").read_text(encoding="utf-8"),
     )
-    agent_commit = export(args.repo.resolve(), args.rev, out)  # overlays the root
+    if args.submission:  # overlay a built submission directory
+        shutil.copytree(args.submission.resolve(), out, dirs_exist_ok=True)
+        agent_commit = f"directory {args.submission.name}"
+    else:
+        agent_commit = export(args.repo.resolve(), args.rev, out)  # overlays root
     print(f"template {template_commit}; grading arena pin {pin and pin.group(1)}")
     print(f"agent revision {agent_commit}; staged in {out}", flush=True)
 
