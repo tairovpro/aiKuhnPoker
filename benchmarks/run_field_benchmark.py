@@ -64,8 +64,9 @@ LINEUPS = {
     "bluffers": "r07,r08,bluffer:4,maniac:2,station:1",
     "value": "tag:4,nit:3,station:2",
     "mixed": "r02,r05,r07,station:2,bluffer:2,tag:1,maniac:1",
-    # final evaluation only; never used for tuning
+    # final evaluation only (with fresh seeds); never used for tuning
     "holdout": "r01,r06,r09,bluffer:2,tag:2,nit:1,station:1",
+    "holdout2": "r03,r04,r08,maniac:2,station:2,nit:1,tag:1",
 }
 
 
