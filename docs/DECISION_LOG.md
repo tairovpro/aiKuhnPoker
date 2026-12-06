@@ -144,3 +144,130 @@ decisions will be added here in Phase 2.
   parallel adds contention, so the figures overstate single-process latency
   (heads-up max 49.9 ms in the benchmark, 26.5 to 30.4 ms in the audit's
   single-process stress test).
+
+## D14. Phase 2 on its own branch, stacked on Phase 1 (2026-12-06)
+
+- **Decision.** Pull request 2 (`feature/math-integration`, `0e05cac`) was
+  open and unmerged when Phase 2 started, so `feature/phase2-multiway` branches from
+  `0e05cac`. Pull request 2 stays reviewable on its own. Each change is its own
+  commit. The range-model experiment lives on `experiment/conditioned-ranges`.
+- **Revisions.** A0 `e0e23a3` (baseline), A1 `0e05cac` (Phase 1 fixes), A2
+  `893f4a1` (reliability safeguards), A3 `9139417` (multiway equity and call
+  EV), A4 `d79a3eb` (stable opponent identity), C1 `6c8dd4b` (A4 plus
+  action-conditioned ranges, experimental).
+
+## D15. Re-raise the arena's own timeout class (2026-12-06)
+
+- **Decision.** Both agents re-raise `DEADLINE_ERRORS` =
+  (`arena.match.timeout.ActionTimeoutError`, `TimeoutError`) before their
+  broad `except Exception`. Every other exception still falls back as before.
+- **Why.** In both arena versions (42a81e9 and 6fcd8d3) the class is defined
+  in `arena/match/timeout.py` as a subclass of `TimeoutError`, and the referee
+  catches exactly that class. Importing it states the contract; also listing
+  `TimeoutError` keeps working if a later arena changes the base class. The
+  import is guarded, so an arena without that module still loads us.
+
+## D16. Deterministic work limit first, wall clock second (2026-12-06)
+
+- **Decision.** Every simulation has a fixed draw limit (heads-up 4,500
+  draws per decision, equal to the most the old code could use; ring 600
+  draws per estimate), and a 150 ms budget from the start of `act()`, read
+  every 16 draws through a replaceable clock. A cut-short estimate is used if
+  at least 20 (heads-up) or 100 (ring) draws were accepted; otherwise the
+  agent plays its normal fallback.
+- **Why.** The draw limit makes decisions machine-independent; the clock
+  only protects a slow machine and never feeds the random stream, so
+  decisions are unchanged whenever it does not fire (A2b and A2c replay A1
+  with 0 of 29,454 hands changed).
+
+## D17. Lifecycle hooks go to both sub-agents (2026-12-06)
+
+- **Decision.** `TeamAgent.new_match` and `match_finished` call every
+  sub-agent that defines the hook.
+- **Why.** `MatchContext` has no seat count, so the right sub-agent cannot
+  be chosen at `new_match`; `match_finished` mirrors it.
+
+## D18. Shared modules owned by Max, one loader for everything (2026-12-06)
+
+- **Decision.** `safeguards.py` and `multiway.py` hold the shared reliability
+  and equity code; teammates' files change only where they call it. The
+  ring agent is now loaded by the same isolated loader as the other helpers.
+- **Why.** Keeps Jonah's and Mukhammed's files small to review, and the
+  math testable on its own.
+
+## D19. Regression tests in `tests_djmm/`, not `tests/` (2026-12-06)
+
+- **Decision.** Our tests live in `tests_djmm/`, run with
+  `python -m pytest tests_djmm` under both arenas.
+- **Why.** The template's pytest collects only `tests/`, and our tests use
+  9-seat tables that the pinned arena rejects (those skip themselves there).
+  The official check stays exactly the template's.
+
+## D20. Uniform ranges first, conditioned ranges as a separate test (2026-12-06)
+
+- **Decision.** A3 simulates every live opponent with a uniformly random
+  hand. Action-conditioned ranges are a separate experiment (C1) with the same
+  thresholds, so the effect of the range model is measured alone.
+- **Why.** A controlled first step: uniform equity is exact and easy to
+  verify, and it already fixes the folded nut straight. Its known bias (it
+  overstates our chances against players who bet) is what C1 tests.
+
+## D21. A terminal call EV, a margin elsewhere (2026-12-06)
+
+- **Decision.** Call when `equity * (pot + cost) - cost` is positive if the
+  call ends all betting (river with nobody left to act, every opponent
+  all-in, or our call puts us all-in); otherwise require 0.03 of the pot
+  after calling (the old margin).
+- **Why.** The formula assumes one pot and no later bets. Equal 200-chip
+  stacks rule out side pots; later bets are real before the river and when
+  players act after us.
+
+## D22. Thresholds fixed before any benchmark (2026-12-06)
+
+- **Decision.** Bet 60% of the pot at equity 0.80, raise 75% of pot plus
+  call at 0.92 at most once per street; sizes and the 60%-of-stack jam rule
+  unchanged.
+- **Why.** Chosen from a calibration of uniform equity by hand type on random
+  deals (heads-up: top pair or overpair has a median of about 0.80, straights
+  or better clear 0.92 about 60% of the time; against two or more opponents
+  a single pair almost never reaches 0.80), to bet roughly the old hand
+  classes heads-up and fewer multiway. Not tuned on benchmark results.
+
+## D23. Ring statistics by player id (2026-12-06)
+
+- **Decision.** Key the raise statistics by `player_id`, keep the seat only
+  for position, keep the counting window (actions seen before our preflop
+  decisions, each player once per hand).
+- **Why.** Seats rotate every hand. The window is a documented limitation:
+  the public history has no street markers and the agent does not reread
+  finished hands.
+
+## D24. Synthetic opponents and reserved holdout (2026-12-06)
+
+- **Decision.** Five simple synthetic profiles (station, bluffer, tag,
+  maniac, nit) staged with generated metadata. Tuning: seeds 1-10 on the
+  lineups `random`, `synthetic`, `bluffers`, `value`, `mixed`. Final
+  evaluation only: fresh seeds 1001-1010 on `holdout`, `holdout2` and
+  `random`, none of them used for any choice before.
+- **Why.** The random field cannot show whether looser calling is punished
+  by value bettors or rewarded by bluffers. Paired comparisons on identical
+  seeds remove most of the deal noise.
+
+## D25. The submission rule, written before the holdout runs (2026-12-06)
+
+- **Decision.** The recommended initial submission is the most advanced
+  revision among A1, A2, A3/A4 and C1 that meets all of:
+  1. the official validator passes and the regression tests pass on both
+     arenas;
+  2. zero timeouts, invalid actions and crashes in every benchmark run;
+  3. on every tuning lineup its paired bb/100 difference against A1 is not
+     significantly negative (mean above minus two standard errors);
+  4. on the holdout lineups its pooled paired difference against A1 is not
+     significantly negative;
+  5. for C1 only: it beats A4 on the tuning lineups pooled and is not worse
+     than A4 on the holdout pooled.
+  A1 remains the validated fallback throughout.
+- **Why.** Fixes the criterion before seeing the holdout, so the holdout is
+  a real test and not another tuning step. A change that fixes a correctness
+  bug (folding the nut straight) needs to be safe, not necessarily
+  significantly better against random agents.
