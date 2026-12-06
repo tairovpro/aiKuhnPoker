@@ -441,7 +441,7 @@ def check_timeout_swallowing(submission: Path) -> None:
     from arena.submissions import load_submission
 
     agent = load_submission(submission).agent
-    hu = sys.modules.get("headsup_table")
+    hu = sys.modules[type(agent.hu).__module__]  # the module the agent really uses
     hand = HoldemHand(["DJMM", "X"], seed=5, hand_id="sig")
     # play to a flop decision for DJMM
     while hand.observe(0).street == "preflop":
