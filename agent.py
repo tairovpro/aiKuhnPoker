@@ -15,7 +15,14 @@ from pathlib import Path
 _HERE = Path(__file__).resolve().parent
 _PREFIX = "djmm_holdem_"
 # Bare names our helper files use when they import each other.
-_SIBLINGS = ("cards", "safeguards", "headsup_table", "table_reader", "bluffing")
+_SIBLINGS = (
+    "cards",
+    "safeguards",
+    "multiway",
+    "headsup_table",
+    "table_reader",
+    "bluffing",
+)
 _RING = "6to9table"  # the 3-9 seat agent; optional
 
 
@@ -52,6 +59,7 @@ def _load_local(*names):
 _MODULES = _load_local(
     "cards",
     "safeguards",
+    "multiway",
     "headsup_table",
     *([_RING] if (_HERE / f"{_RING}.py").exists() else []),
 )
