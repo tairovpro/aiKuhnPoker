@@ -1,6 +1,7 @@
-"""Regression tests for Phase 2C: ring opponent statistics keyed by player id."""
+"""Ring opponent statistics: stable player ids and the complete public history
+of every finished hand (Mission 03A.2)."""
 
-from arena import Call, Fold, RaiseTo
+from arena import Call, Check, Fold, RaiseTo
 from arena.games.holdem import HoldemHand
 from arena.match.runner import run_match
 from conftest import CallingAgent, decision, play
@@ -8,56 +9,76 @@ from conftest import CallingAgent, decision, play
 PLAYERS = [f"p{i}" for i in range(6)]
 
 
-def three_bet_pot(players, seed=8):
-    """Seat 2 raises, seats 3-5 fold, seat 0 (hero) decides; then hero
-    3-bets, seat 1 folds, seat 2 4-bets and hero decides again."""
-    hand = HoldemHand(players, seed=seed, hand_id=f"id-{seed}")
-    play(hand, RaiseTo(6), Fold(), Fold(), Fold())
-    first = decision(hand)
-    play(hand, RaiseTo(20), Fold(), RaiseTo(50))
-    second = decision(hand)
-    return first, second
+def finish(hand):
+    """Check or call down to the end of the hand."""
+    while not hand.finished:
+        legal = hand.legal_actions(hand.current_player)
+        hand.apply_action(
+            hand.current_player, next(a for a in legal if isinstance(a, Check | Call))
+        )
+    return hand.result()
 
 
-def test_stats_are_keyed_by_player_and_counted_once_per_hand(loaded):
+def observed_hand(ring, players, seed, hand_id, hero):
+    hand = HoldemHand(players, seed=seed, hand_id=hand_id)
+    ring.new_hand(hand.observe(players.index(hero)))
+    return hand
+
+
+def test_actions_after_our_fold_are_counted(loaded):
     _, team = loaded
     ring = team.ring
-    (o1, l1), (o2, l2) = three_bet_pot(PLAYERS)
-    ring.new_hand(o1)
-    ring.pre(o1, l1)
-    ring.pre(o2, l2)  # same hand, two more public actions
+    hand = observed_hand(ring, PLAYERS, 3, "after-fold", hero="p2")
+    play(hand, Fold(), Call(), RaiseTo(8), Call(), Fold(), Call(), Call())
+    ring.hand_finished(finish(hand))
+    # We (p2) folded first; p4's raise came after and is still counted.
     assert dict(ring.st) == {
-        "p1": [1, 0],  # seen once (it folded after our first decision)
-        "p2": [1, 1],  # raised twice in the hand, counted once
-        "p3": [1, 0],
-        "p4": [1, 0],
-        "p5": [1, 0],
+        "p0": [1, 0], "p1": [1, 0], "p3": [1, 0], "p4": [1, 1], "p5": [1, 0]
     }
 
 
-def test_stats_follow_a_player_across_seats(loaded):
+def test_blinds_and_postflop_raises_are_not_preflop_raises(loaded):
     _, team = loaded
     ring = team.ring
-    (o1, l1), _ = three_bet_pot(PLAYERS)  # hero p0 in seat 0, p2 raises
-    ring.new_hand(o1)
-    ring.pre(o1, l1)
-    # Next hand everyone moves one seat: hero p0 is the big blind (seat 1),
-    # p1 raises from seat 2 and p2 (now seat 3) folds.
-    hand = HoldemHand(PLAYERS[-1:] + PLAYERS[:-1], seed=9, hand_id="moved")
-    play(hand, RaiseTo(6), Fold(), Fold(), Fold(), Fold())
-    o2, l2 = decision(hand)
-    assert (o2.player_id, o2.seat) == ("p0", 1)
-    ring.new_hand(o2)
-    ring.pre(o2, l2)
-    assert ring.st["p2"] == [2, 1]  # one raise in two hands, from two seats
-    assert ring.st["p1"] == [1, 1]
+    hand = observed_hand(ring, PLAYERS, 4, "limped", hero="p0")
+    play(hand, Call(), Call(), Call(), Call(), Call(), Check())  # all limp
+    play(hand, Check(), RaiseTo(6))  # flop: p1 bets
+    ring.hand_finished(finish(hand))
+    assert all(raised == 0 for _, raised in ring.st.values())
+    assert all(seen == 1 for seen, _ in ring.st.values())
+
+
+def test_each_hand_is_counted_once(loaded):
+    _, team = loaded
+    ring = team.ring
+    hand = observed_hand(ring, PLAYERS, 5, "once", hero="p0")
+    play(hand, RaiseTo(6), Fold(), Fold(), Fold(), Fold(), Fold())
+    result = hand.result()
+    ring.hand_finished(result)
+    ring.hand_finished(result)  # a repeated callback must not count again
+    assert ring.st["p2"] == [1, 1]
+
+
+def test_statistics_follow_a_player_across_seats(loaded):
+    _, team = loaded
+    ring = team.ring
+    hand = observed_hand(ring, PLAYERS, 6, "first", hero="p0")
+    play(hand, RaiseTo(6), Fold(), Fold(), Fold(), Fold(), Fold())  # p2 raises
+    ring.hand_finished(hand.result())
+    moved = PLAYERS[-1:] + PLAYERS[:-1]  # everyone one seat on; p2 in seat 3
+    hand = observed_hand(ring, moved, 7, "second", hero="p0")
+    play(hand, RaiseTo(6), Fold(), Fold(), Fold(), Fold(), Fold())  # p1 raises
+    ring.hand_finished(hand.result())
+    assert ring.st["p2"] == [2, 1] and ring.st["p1"] == [2, 1]
     assert ring.st["p5"] == [2, 0]
 
 
 def test_raiser_history_is_looked_up_by_player_id(loaded, monkeypatch):
     _, team = loaded
     ring = team.ring
-    (o1, l1), _ = three_bet_pot(PLAYERS)
+    hand = HoldemHand(PLAYERS, seed=8, hand_id="lookup")
+    play(hand, RaiseTo(6), Fold(), Fold(), Fold())
+    o, legal = decision(hand)  # hero p0 faces p2's raise
     asked = []
     original = ring.pfr
 
@@ -66,8 +87,8 @@ def test_raiser_history_is_looked_up_by_player_id(loaded, monkeypatch):
         return original(player_id)
 
     monkeypatch.setattr(ring, "pfr", spy)
-    ring.new_hand(o1)
-    ring.pre(o1, l1)
+    ring.new_hand(o)
+    ring.pre(o, legal)
     assert asked and set(asked) == {"p2"}
 
 
@@ -80,25 +101,13 @@ class Raiser(CallingAgent):
         return super().act(observation, legal_actions)
 
 
-def test_a_real_match_leaves_no_seat_keys(loaded):
+def test_a_real_match_counts_every_hand_of_every_opponent(loaded):
     _, team = loaded
-    agents = {"hero": team, "raiser": Raiser(), **{f"c{i}": CallingAgent()
-                                                   for i in range(4)}}
-    run_match(agents, game="holdem", hands=40, seed=3, action_timeout_seconds=0.5)
+    opponents = {"raiser": Raiser(), **{f"c{i}": CallingAgent() for i in range(4)}}
+    run_match({"hero": team, **opponents}, game="holdem", hands=40, seed=3,
+              action_timeout_seconds=0.5)
     stats = dict(team.ring.st)
-    assert stats and set(stats) <= set(agents) - {"hero"}
-    assert all(0 <= raised <= seen <= 40 for seen, raised in stats.values())
-    seen, raised = stats["raiser"]
-    assert raised >= 0.8 * seen > 0
-
-
-def test_check_and_call_actions_do_not_count_as_raises(loaded):
-    _, team = loaded
-    ring = team.ring
-    hand = HoldemHand(PLAYERS, seed=12, hand_id="limps")
-    play(hand, Call(), Call(), Call(), Call())  # seats 2-5 limp
-    o, legal = decision(hand)  # hero, small blind
-    ring.new_hand(o)
-    ring.pre(o, legal)
-    assert set(ring.st) == {"p2", "p3", "p4", "p5"}
-    assert all(raised == 0 for _, raised in ring.st.values())
+    assert set(stats) == set(opponents)
+    assert all(seen == 40 for seen, _ in stats.values())  # complete counting
+    assert stats["raiser"][1] == 40  # it raises preflop in every hand
+    assert all(stats[c][1] == 0 for c in opponents if c != "raiser")

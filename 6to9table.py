@@ -6,6 +6,7 @@ from collections import defaultdict
 
 from arena import Call, Check, Fold, RaiseTo
 
+from history import preflop_actions
 from multiway import call_ev, classify_call, live_opponents, showdown_equity
 from safeguards import DEADLINE_ERRORS, Budget
 
@@ -167,10 +168,33 @@ class RangeChartAgent:
         self.budget = Budget()
 
     def new_hand(self, observation=None):
-        self.flag, self.seen = {}, 0
+        self.seen = 0  # history length at our last preflop decision
         self.raises = {}  # street -> raises of ours this hand
+        self.hand = None  # public facts needed to read the finished hand
+        if observation is not None:
+            self.hand = (
+                observation.hand_id,
+                observation.player_id,
+                observation.dealer_seat,
+                observation.small_blind,
+                observation.big_blind,
+                tuple(p.stack + p.committed for p in observation.players),
+            )
 
-    hand_finished = new_hand
+    def hand_finished(self, result):
+        """Count every opponent's hand and preflop raise from the complete
+        public history of the finished hand, including the actions taken
+        after we folded. Each hand is counted once: the facts saved by
+        new_hand() are cleared here."""
+        if self.hand is not None and self.hand[0] == result.hand_id:
+            _, me, dealer, small, big, stacks = self.hand
+            pre = preflop_actions(result.action_history, stacks, dealer, small, big)
+            raisers = {e.player_id for e in pre if isinstance(e.action, RaiseTo)}
+            for pid in result.players:
+                if pid != me:
+                    self.st[pid][0] += 1
+                    self.st[pid][1] += pid in raisers
+        self.new_hand()
 
     def pfr(self, player_id):  # raise frequency, smoothed toward a 17% prior
         h, r = self.st[player_id]
@@ -190,20 +214,8 @@ class RangeChartAgent:
 
     def pre(self, o, L):
         h, bb, to = list(o.action_history), o.big_blind, o.amount_to_call
-        # Update the opponent model from public actions not yet seen. pre() runs
-        # only on preflop decisions, so every action read here is preflop.
-        # self.seen skips actions already counted and self.flag counts each
-        # player once per hand; both reset in new_hand(). Actions after our last
-        # preflop decision of a hand are never seen (history has no streets).
-        for e in h[self.seen:]:
-            pid = e.player_id
-            if pid != o.player_id:
-                if pid not in self.flag:
-                    self.flag[pid] = False
-                    self.st[pid][0] += 1
-                if isinstance(e.action, RaiseTo) and not self.flag[pid]:
-                    self.flag[pid] = True
-                    self.st[pid][1] += 1
+        # The opponent model is updated in hand_finished() from the complete
+        # history; here we only note how far this hand has gone.
         self.seen = len(h)
 
         n, me = len(o.players), o.players[o.seat]

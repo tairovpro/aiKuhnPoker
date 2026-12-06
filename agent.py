@@ -19,6 +19,7 @@ _SIBLINGS = (
     "cards",
     "safeguards",
     "multiway",
+    "history",
     "headsup_table",
     "table_reader",
     "bluffing",
@@ -60,6 +61,7 @@ _MODULES = _load_local(
     "cards",
     "safeguards",
     "multiway",
+    "history",
     "headsup_table",
     *([_RING] if (_HERE / f"{_RING}.py").exists() else []),
 )
