@@ -271,3 +271,15 @@ decisions will be added here in Phase 2.
   a real test and not another tuning step. A change that fixes a correctness
   bug (folding the nut straight) needs to be safe, not necessarily
   significantly better against random agents.
+## D26. Amendment: C2 joins the candidates (2026-12-06, before any holdout result)
+
+- **Decision.** Add C2 (`7ad0543`, branch `experiment/conditioned-ranges`):
+  C1 with a value-heavy model of the player whose bet we face (made hands 1,
+  draws 0.6, air 0.15). Of C1 and C2, the one with the higher pooled tuning
+  difference against A4 becomes the conditioned candidate; that choice uses
+  tuning results only. The rule in D25 is otherwise unchanged.
+- **Why.** On the `value` tuning lineup A3 and A4 lost to A1 by about 26
+  bb/100 (about three standard errors), mostly by calling value bets that
+  uniform ranges make look cheap, so they fail criterion 3. C2 tests whether
+  a stronger reading of a bet fixes that. Recorded before reading any holdout
+  output.
