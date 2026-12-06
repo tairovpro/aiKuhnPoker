@@ -1,0 +1,16 @@
+key,value
+agent_commit,e0e23a33e42e5c9c93abdc95a78094424a646b81
+arena_commit,6fcd8d3c84199ce27bf7f4396e981ba380cb33e2
+arena_uv_lock_sha256,52ccfe02a7b784a2b2c84cb815cec9432983722a468b8cf0a74ecb8246434ec9
+command,python benchmarks/run_field_benchmark.py --arena <path> --rev e0e23a33e42e5c9c93abdc95a78094424a646b81 --seeds 1 2 3 4 5 6 7 8 9 10 --hands 1000 --rounds 6 --raw-dir .work/bench-runs/baseline --results benchmarks/baseline --jobs 5
+hands,1000
+implementation,CPython
+jobs,5
+platform,Windows-11-10.0.26200-SP0
+pokerkit,0.7.8
+processor,"AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD"
+python,3.12.16
+rounds,6
+seeds,1 2 3 4 5 6 7 8 9 10
+sizes,2 6 9
+timeout_ms,500

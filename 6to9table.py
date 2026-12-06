@@ -3,7 +3,10 @@ a learned opponent-raise-frequency model, push/fold for short stacks.
 Postflop is a placeholder (rough equity vs pot odds)."""
 import math
 from collections import defaultdict
+
 from arena import Call, Check, Fold, RaiseTo
+
+from safeguards import DEADLINE_ERRORS
 
 R = "23456789TJQKA"
 V = {r: i for i, r in enumerate(R)}
@@ -16,7 +19,10 @@ def hc(cards):
 
 
 def ex(spec):
-    """Range string -> set of hand classes. '77+', 'ATs+', 'A5s-A2s', '98s-65s', '55-22'."""
+    """Range string -> set of hand classes.
+
+    Examples: '77+', 'ATs+', 'A5s-A2s', '98s-65s', '55-22'.
+    """
     out = set()
     for t in filter(None, (x.strip() for x in spec.split(","))):
         plus = t.endswith("+")
@@ -24,19 +30,34 @@ def ex(spec):
         b = b or a
         (h1, l1), (h2, l2), k = a[:2], b[:2], a[2:]
         if h1 == l1:
-            out |= {R[v] * 2 for v in range(min(V[h1], V[h2]), 13 if plus else max(V[h1], V[h2]) + 1)}
+            out |= {
+                R[v] * 2
+                for v in range(
+                    min(V[h1], V[h2]), 13 if plus else max(V[h1], V[h2]) + 1
+                )
+            }
         elif h1 == h2:
-            out |= {h1 + R[v] + k for v in range(min(V[l1], V[l2]), V[h1] if plus else max(V[l1], V[l2]) + 1)}
+            out |= {
+                h1 + R[v] + k
+                for v in range(
+                    min(V[l1], V[l2]), V[h1] if plus else max(V[l1], V[l2]) + 1
+                )
+            }
         else:
             g = V[h1] - V[l1]
-            out |= {R[v] + R[v - g] + k for v in range(min(V[h1], V[h2]), max(V[h1], V[h2]) + 1)}
+            out |= {
+                R[v] + R[v - g] + k
+                for v in range(min(V[h1], V[h2]), max(V[h1], V[h2]) + 1)
+            }
     return frozenset(out)
 
 
 def chen(c):
     """Chen-formula strength (AA=20)."""
     a, b = sorted(c, key=lambda x: -V[x[0]])
-    p = lambda r: {"A": 10, "K": 8, "Q": 7, "J": 6, "T": 5}.get(r, (V[r] + 2) / 2)
+    def p(r):
+        return {"A": 10, "K": 8, "Q": 7, "J": 6, "T": 5}.get(r, (V[r] + 2) / 2)
+
     if a[0] == b[0]:
         return math.ceil(max(2 * p(a[0]), 5))
     g = V[a[0]] - V[b[0]] - 1
@@ -45,32 +66,44 @@ def chen(c):
 
 
 # ---- charts (simplified ~100bb, raise-or-fold) -----------------------------
-_S = {"CO": "22+, A2s+, K6s+, Q8s+, J8s+, T8s+, 97s+, 86s+, 75s+, 65s, 54s, A8o+, KTo+, QTo+, JTo",
-      "BTN": "22+, A2s+, K2s+, Q4s+, J6s+, T6s+, 96s+, 85s+, 74s+, 64s+, 54s, A2o+, K8o+, Q9o+, J9o+, T9o, 98o",
-      "SB": "22+, A2s+, K4s+, Q6s+, J7s+, T7s+, 97s+, 86s+, 76s, 65s, 54s, A4o+, K9o+, QTo+, JTo"}
+_S = {"CO": "22+, A2s+, K6s+, Q8s+, J8s+, T8s+, 97s+, 86s+, 75s+, 65s, 54s, "
+            "A8o+, KTo+, QTo+, JTo",
+      "BTN": "22+, A2s+, K2s+, Q4s+, J6s+, T6s+, 96s+, 85s+, 74s+, 64s+, 54s, "
+             "A2o+, K8o+, Q9o+, J9o+, T9o, 98o",
+      "SB": "22+, A2s+, K4s+, Q6s+, J7s+, T7s+, 97s+, 86s+, 76s, 65s, 54s, "
+            "A4o+, K9o+, QTo+, JTo"}
 OPEN = {6: {"UTG": "66+, A8s+, A5s-A4s, KTs+, QTs+, JTs, T9s, 98s, 87s, ATo+, KQo",
-            "HJ": "55+, A2s+, K9s+, Q9s+, J9s+, T9s, 98s, 87s, 76s, ATo+, KJo+, QJo", **_S},
+            "HJ": "55+, A2s+, K9s+, Q9s+, J9s+, T9s, 98s, 87s, 76s, "
+                  "ATo+, KJo+, QJo", **_S},
         9: {"UTG": "77+, ATs+, KJs+, QJs, AQo+",
             "UTG1": "66+, A9s+, A5s, KTs+, QTs+, JTs, AJo+, KQo",
             "MP": "55+, A8s+, A5s-A4s, KTs+, QTs+, JTs, T9s, ATo+, KQo",
             "LJ": "44+, A7s+, A5s-A2s, K9s+, Q9s+, J9s+, T9s, 98s, ATo+, KJo+",
-            "HJ": "33+, A2s+, K8s+, Q9s+, J9s+, T9s, 98s, 87s, 76s, ATo+, KJo+, QJo", **_S}}
+            "HJ": "33+, A2s+, K8s+, Q9s+, J9s+, T9s, 98s, 87s, 76s, "
+                  "ATo+, KJo+, QJo", **_S}}
 OPEN = {n: {p: ex(s) for p, s in t.items()} for n, t in OPEN.items()}
 B = ("early", "mid", "late")  # raiser buckets
-TB = dict(zip(B, map(ex, ("QQ+, AKs, AKo", "JJ+, AQs+, AKo", "TT+, AJs+, AKo, KQs, A5s-A4s"))))  # 3-bet
+TB = dict(zip(B, map(ex, ("QQ+, AKs, AKo", "JJ+, AQs+, AKo",
+                          "TT+, AJs+, AKo, KQs, A5s-A4s")), strict=True))  # 3-bet
 CALL = dict(zip(B, map(ex, (
     "JJ-77, AQs-AJs, KQs, QJs, JTs, T9s",
     "TT-55, AQs-ATs, KQs-KJs, QJs, JTs, T9s, 98s, AQo",
-    "99-22, AQs-A9s, KQs-KTs, QJs-QTs, JTs, T9s, 98s, 87s, 76s, AQo, KQo"))))
+    "99-22, AQs-A9s, KQs-KTs, QJs-QTs, JTs, T9s, 98s, 87s, 76s, AQo, KQo")),
+    strict=True))
 BBC = dict(zip(B, map(ex, (  # big-blind defence
     "JJ-55, AQs-ATs, A5s-A4s, KQs-KTs, QJs-QTs, JTs, T9s, 98s, 87s, AQo",
-    "TT-22, AQs-A2s, KQs-K9s, QJs-Q9s, JTs, J9s, T9s, T8s, 98s, 97s, 87s, 76s, 65s, AQo-ATo, KQo-KJo, QJo",
-    "99-22, AQs-A2s, KQs-K4s, QJs-Q7s, JTs-J7s, T9s-T7s, 98s-96s, 87s-85s, 76s-74s, 65s, 54s, "
-    "AQo-A5o, KQo-K9o, QJo-Q9o, JTo-J9o, T9o, 98o"))))
+    "TT-22, AQs-A2s, KQs-K9s, QJs-Q9s, JTs, J9s, T9s, T8s, 98s, 97s, 87s, 76s, "
+    "65s, AQo-ATo, KQo-KJo, QJo",
+    "99-22, AQs-A2s, KQs-K4s, QJs-Q7s, JTs-J7s, T9s-T7s, 98s-96s, 87s-85s, "
+    "76s-74s, 65s, 54s, "
+    "AQo-A5o, KQo-K9o, QJo-Q9o, JTo-J9o, T9o, 98o")),
+    strict=True))
 ISO, PREM = ex("TT+, AQs+, AKo"), ex("QQ+, AKs, AKo")
-F4O, C3O, F4C, C3C = ex("QQ+, AKs, AKo"), ex("JJ-99, AQs, AJs, KQs"), ex("KK+, AKs"), ex("QQ-TT, AKo, AQs")
+F4O, C3O, F4C, C3C = (ex("QQ+, AKs, AKo"), ex("JJ-99, AQs, AJs, KQs"),
+                      ex("KK+, AKs"), ex("QQ-TT, AKo, AQs"))
 JAM = ex("KK+, AKs")
-BUCKET = {"UTG": 0, "UTG1": 0, "MP": 0, "LJ": 1, "HJ": 1, "CO": 2, "BTN": 2, "SB": 2, "BB": 1}
+BUCKET = {"UTG": 0, "UTG1": 0, "MP": 0, "LJ": 1, "HJ": 1, "CO": 2, "BTN": 2,
+          "SB": 2, "BB": 1}
 PUSH = {"BTN": 5, "SB": 5, "BB": 5, "CO": 6.5, "HJ": 7.5, "LJ": 7.5}
 
 
@@ -103,14 +136,20 @@ def rz(o, L, target, tot, jf=0.4):
     if lo is None or hi is None or not pick(L, RaiseTo):
         return None
     amt = int(round(hi if target >= jf * tot else min(max(target, lo), hi)))
-    return next((a for a in L if isinstance(a, RaiseTo) and a.amount == amt), None) or RaiseTo(amt)
+    return next(
+        (a for a in L if isinstance(a, RaiseTo) and a.amount == amt), None
+    ) or RaiseTo(amt)
 
 
 def equity(o):
     """Rough showdown equity from pairs / flush (placeholder: add a real evaluator)."""
     hole, bd = [c[0] for c in o.private_cards], [c[0] for c in o.board_cards]
     top, su = max(V[r] for r in bd), [c[1] for c in (*o.private_cards, *o.board_cards)]
-    hs, m, pk = {c[1] for c in o.private_cards}, sum(bd.count(r) for r in set(hole)), hole[0] == hole[1]
+    hs, m, pk = (
+        {c[1] for c in o.private_cards},
+        sum(bd.count(r) for r in set(hole)),
+        hole[0] == hole[1],
+    )
     if any(su.count(s) >= 5 for s in hs) or (pk and hole[0] in bd) or m >= 2:
         return 0.8
     if m == 1:
@@ -122,7 +161,8 @@ def equity(o):
 
 class RangeChartAgent:
     def __init__(self):
-        self.st = defaultdict(lambda: [0, 0])  # seat -> [hands seen, hands raised preflop]
+        # seat -> [hands seen, hands raised preflop]
+        self.st = defaultdict(lambda: [0, 0])
         self.new_hand()
 
     def new_hand(self, observation=None):
@@ -139,6 +179,8 @@ class RangeChartAgent:
             if o.street == "preflop" and len(o.action_history) < self.seen:
                 self.new_hand()
             a = self.pre(o, L) if o.street == "preflop" else self.post(o, L)
+        except DEADLINE_ERRORS:
+            raise  # the arena's deadline: the referee must see it
         except Exception:
             a = None
         return a if a is not None else pick(L, Check, Call, Fold) or L[0]
@@ -156,17 +198,29 @@ class RangeChartAgent:
         self.seen = len(h)
 
         n, me = len(o.players), o.players[o.seat]
-        pos, hand, cs = position(o.seat, o.dealer_seat, n), hc(o.private_cards), chen(o.private_cards)
+        pos, hand, cs = (
+            position(o.seat, o.dealer_seat, n),
+            hc(o.private_cards),
+            chen(o.private_cards),
+        )
         tot = me.stack + o.current_bet - to
-        opp = [p.stack + p.committed for p in o.players if p.seat != o.seat and not p.folded]
+        opp = [
+            p.stack + p.committed
+            for p in o.players
+            if p.seat != o.seat and not p.folded
+        ]
         eff = min(me.stack + me.committed, max(opp or [tot])) / bb
         ri = [i for i, e in enumerate(h) if isinstance(e.action, RaiseTo)]
         k, i0 = len(ri) or int(o.current_bet > bb), (ri[0] if ri else len(h))
         limp = sum(isinstance(e.action, Call) for e in h[:i0])
         cold = sum(isinstance(e.action, Call) for e in h[i0 + 1:])
         rs = h[ri[-1]].seat if ri else None
-        R_ = lambda t, jf=0.4: rz(o, L, t, tot, jf)
-        jam = lambda: rz(o, L, 1e9, tot)
+        def R_(t, jf=0.4):
+            return rz(o, L, t, tot, jf)
+
+        def jam():
+            return rz(o, L, 1e9, tot)
+
         fold, call = pick(L, Check, Fold), pick(L, Call, Check, Fold)
 
         if n == 2:  # heads-up: wide, Chen-based
@@ -194,10 +248,14 @@ class RangeChartAgent:
             return fold
         if k == 1:  # facing one raise
             b = max(0, min(2, BUCKET[position(rs, o.dealer_seat, n)]
-                           + (1 if self.pfr(rs) > 0.255 else -1 if self.pfr(rs) < 0.102 else 0)))
-            cs_ = BBC[B[b]] if pos == "BB" else CALL[B[max(0, b - 1) if pos == "SB" else b]]
+                           + (1 if self.pfr(rs) > 0.255
+                              else -1 if self.pfr(rs) < 0.102 else 0)))
+            cs_ = (BBC[B[b]] if pos == "BB"
+                   else CALL[B[max(0, b - 1) if pos == "SB" else b]])
             if hand in TB[B[b]]:
-                mult = (3 if has_position(o.seat, rs, o.dealer_seat, n) else 4) + min(cold, 2)
+                mult = (
+                    3 if has_position(o.seat, rs, o.dealer_seat, n) else 4
+                ) + min(cold, 2)
                 return R_(mult * o.current_bet) or call
             return call if hand in cs_ and (to <= 0.25 * tot or hand in PREM) else fold
         if k == 2:  # facing a 3-bet / squeeze
@@ -205,18 +263,29 @@ class RangeChartAgent:
             if hand in (F4O if op else F4C):
                 return R_(2.3 * o.current_bet, 0.35) or call
             return call if hand in (C3O if op else C3C) and to <= 0.25 * tot else fold
-        return (jam() or call) if hand in JAM else call if hand in PREM else fold  # 4-bet+
+        # 4-bet+
+        return (jam() or call) if hand in JAM else call if hand in PREM else fold
 
     def post(self, o, L):  # placeholder postflop
         opps = sum(not p.folded and p.seat != o.seat for p in o.players)
-        eq, to, st = equity(o) * 0.9 ** max(0, opps - 1), o.amount_to_call, o.players[o.seat].stack
+        eq, to, st = (
+            equity(o) * 0.9 ** max(0, opps - 1),
+            o.amount_to_call,
+            o.players[o.seat].stack,
+        )
         if not to:
-            return (rz(o, L, o.current_bet + 0.6 * o.pot, st, 0.6) if eq >= 0.55 else None) or pick(L, Check, Fold)
+            return (
+                rz(o, L, o.current_bet + 0.6 * o.pot, st, 0.6) if eq >= 0.55 else None
+            ) or pick(L, Check, Fold)
         if eq >= 0.78:
             r = rz(o, L, o.current_bet + 0.75 * (o.pot + to), st, 0.6)
             if r:
                 return r
-        return pick(L, Call, Check, Fold) if eq >= to / (o.pot + to) + 0.03 else pick(L, Check, Fold)
+        return (
+            pick(L, Call, Check, Fold)
+            if eq >= to / (o.pot + to) + 0.03
+            else pick(L, Check, Fold)
+        )
 
 
 def create_agent():
