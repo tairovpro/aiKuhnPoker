@@ -21,6 +21,7 @@ stations, and nudged by the session score like the old StrategyMath did.
 
 from __future__ import annotations
 
+import contextlib
 import random
 from dataclasses import dataclass
 
@@ -31,7 +32,7 @@ try:
 except Exception:  # pragma: no cover
     PERCENTILE = hand_class = None
 
-from table_reader import VAL, TableReader, TableRead
+from table_reader import VAL, TableRead, TableReader
 
 FRACS = (0.33, 0.5, 0.75, 1.0)   # bet sizes considered (x pot)
 MIN_EFF_BB = 12                  # below this the game is push/fold, no bluffs
@@ -163,10 +164,8 @@ class Bluffer:
     def hand_finished(self, result):
         me = self.reader.me
         if hasattr(result, "payout_for") and me is not None:
-            try:
+            with contextlib.suppress(Exception):
                 self.session += result.payout_for(me)
-            except Exception:
-                pass
         from table_reader import street_split
         streets = street_split(result.action_history, list(result.players))
         mine = sum(isinstance(e.action, RaiseTo) and e.player_id == me
@@ -282,7 +281,8 @@ class Bluffer:
         return self.last
 
     def _preflop(self, o, read):
-        """Light 3-bet bluff: facing one raise, heads-up, vs a raiser who folds a lot."""
+        """Light 3-bet bluff: facing one raise, heads-up, vs a raiser who folds
+        a lot."""
         if PERCENTILE is None or read.n_opponents != 1 or read.to_call <= 0:
             return None
         raisers = sum(1 for e in o.action_history

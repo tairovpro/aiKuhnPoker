@@ -10,6 +10,7 @@ import random
 import re
 
 from arena import Call, Check, Fold, RaiseTo
+
 from cards import DECK, PERCENTILE, VAL, evaluate, hand_class
 
 SAMPLES = 500
