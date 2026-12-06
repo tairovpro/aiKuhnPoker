@@ -1,19 +1,23 @@
-"""Reproducible benchmark: DJMM agent vs. the official seeded random Hold'em field.
+"""Reproducible benchmark: DJMM agent vs. a field of nine opponents.
 
 For every master seed this runs the *official* AIPokerArena table tournament
 (``arena.tournament.run_table_tournament`` + ``arena.tournament.report``), the
 same code path as ``scripts/run_tournament.py``, with:
 
-* the nine seeded random submissions from
-  ``examples/holdem_random_tournament`` in the arena checkout, and
+* nine opponents chosen by ``--lineup``: by default the nine seeded random
+  submissions from ``examples/holdem_random_tournament`` in the arena checkout,
+  or a mix that includes the synthetic profiles of
+  ``benchmarks/synthetic_opponents.py`` (see ``LINEUPS``), and
 * our submission, exported from a *committed* git revision with
   ``git archive`` (exactly what a grader would load from the repository).
 
-Our agent is wrapped in a transparent timing proxy that forwards every
-attribute (``act``, ``new_match``, ``new_hand``, ``hand_finished``, ...) and only
-records wall-clock latency of ``act``. Raw arena output (replays with hidden
-cards, dashboards, per-seed reports) is written under ``--raw-dir`` and must stay
-out of the repository; compact CSV/Markdown results go to ``--results``.
+Our agent is wrapped in a transparent proxy that forwards every attribute
+(``act``, ``new_match``, ``new_hand``, ``hand_finished``, ...) and only records
+the wall-clock latency of ``act`` and the action it returned (a per-decision
+trace, used to show that a change did not alter any decision). Raw arena
+output (replays with hidden cards, dashboards, per-seed reports, traces) is
+written under ``--raw-dir`` and must stay out of the repository; compact
+CSV/Markdown results go to ``--results``.
 
 Run it with the Python interpreter of an environment where the arena package is
 installed (for example the arena checkout's ``.venv``)::
@@ -50,6 +54,19 @@ from pathlib import Path
 OUR_DIRNAME = "djmm"
 FIELD_SUBDIR = Path("examples") / "holdem_random_tournament"
 STREETS = ("preflop", "flop", "turn", "river")
+SYNTHETIC_SOURCE = Path(__file__).with_name("synthetic_opponents.py")
+SYNTHETIC_PROFILES = ("station", "bluffer", "tag", "maniac", "nit")
+# Nine opponents each. "rNN" is the arena's random agent random_NN_*;
+# "profile:count" adds that many synthetic opponents of one profile.
+LINEUPS = {
+    "random": "r01,r02,r03,r04,r05,r06,r07,r08,r09",  # the Phase 1 field
+    "synthetic": "station:2,bluffer:2,tag:2,maniac:2,nit:1",
+    "bluffers": "r07,r08,bluffer:4,maniac:2,station:1",
+    "value": "tag:4,nit:3,station:2",
+    "mixed": "r02,r05,r07,station:2,bluffer:2,tag:1,maniac:1",
+    # final evaluation only; never used for tuning
+    "holdout": "r01,r06,r09,bluffer:2,tag:2,nit:1,station:1",
+}
 
 
 # --------------------------------------------------------------------------
@@ -82,30 +99,79 @@ def stage_revision(repo: Path, rev: str, destination: Path) -> str:
     return commit
 
 
+def stage_lineup(arena_root: Path, spec: str, field_root: Path) -> list[str]:
+    """Copy the opponents named by ``spec`` into ``field_root``; return folders."""
+    randoms = sorted(p for p in (arena_root / FIELD_SUBDIR).iterdir() if p.is_dir())
+    source = SYNTHETIC_SOURCE.read_text(encoding="utf-8")
+    folders, counts = [], {}
+    for token in (t.strip() for t in spec.split(",") if t.strip()):
+        if token[0] == "r" and token[1:].isdigit():
+            match = [p for p in randoms if p.name.startswith(f"random_{token[1:]}_")]
+            if len(match) != 1:
+                raise ValueError(f"no single random agent for {token!r}")
+            shutil.copytree(match[0], field_root / match[0].name)
+            folders.append(match[0].name)
+            continue
+        profile, _, count = token.partition(":")
+        if profile not in SYNTHETIC_PROFILES:
+            raise ValueError(f"unknown opponent {token!r}")
+        for _ in range(int(count or 1)):
+            counts[profile] = counts.get(profile, 0) + 1
+            name = f"syn_{profile}_{counts[profile]}"
+            folder = field_root / name
+            folder.mkdir()
+            (folder / "agent.py").write_text(
+                source + f'\nPROFILE = "{profile}"\n', encoding="utf-8"
+            )
+            metadata = {
+                "team": f"Synthetic {profile.title()} {counts[profile]}",
+                "agent_name": name,
+                "game": "holdem",
+                "version": "1",
+            }
+            (folder / "metadata.json").write_text(
+                json.dumps(metadata), encoding="utf-8"
+            )
+            folders.append(name)
+    return folders
+
+
 def percentile(sorted_values: list[float], q: float) -> float:
     """Nearest-rank percentile of an already sorted, nonempty list."""
     rank = max(1, math.ceil(q / 100 * len(sorted_values)))
     return sorted_values[rank - 1]
 
 
-class TimedAgent:
-    """Transparent proxy: forwards everything, records ``act`` latency only."""
+def action_key(action: object) -> str:
+    if action is None:
+        return "error"
+    amount = getattr(action, "amount", None)
+    name = type(action).__name__
+    return name if amount is None else f"{name}:{amount}"
 
-    def __init__(self, inner: object, sink: list[tuple[int, str, int]]) -> None:
+
+class TimedAgent:
+    """Transparent proxy: forwards everything, records ``act`` latency and the
+    action returned."""
+
+    def __init__(self, inner: object, sink: list, trace: list) -> None:
         self._inner = inner
         self._sink = sink
+        self._trace = trace
 
     def act(self, observation, legal_actions):  # type: ignore[no-untyped-def]
         started = time.perf_counter_ns()
+        action = None
         try:
-            return self._inner.act(observation, legal_actions)  # type: ignore[attr-defined]
+            action = self._inner.act(observation, legal_actions)  # type: ignore[attr-defined]
+            return action
         finally:
+            size = len(observation.players)
             self._sink.append(
-                (
-                    len(observation.players),
-                    observation.street,
-                    time.perf_counter_ns() - started,
-                )
+                (size, observation.street, time.perf_counter_ns() - started)
+            )
+            self._trace.append(
+                (observation.hand_id, size, observation.street, action_key(action))
             )
 
     def __getattr__(self, name: str):  # type: ignore[no-untyped-def]
@@ -133,6 +199,7 @@ def run_seed(job: dict) -> dict:
         if p.is_dir() and not p.name.startswith(".") and p.name != "__pycache__"
     )
     latencies: list[tuple[int, str, int]] = []
+    trace: list[tuple[str, int, str, str]] = []
     factories, source_files, metadata_by_team = {}, {}, {}
     our_team = None
     for path in paths:
@@ -142,7 +209,7 @@ def run_seed(job: dict) -> dict:
             our_team = team
 
             def factory(path=path):  # type: ignore[no-untyped-def]
-                return TimedAgent(load_submission(path).agent, latencies)
+                return TimedAgent(load_submission(path).agent, latencies, trace)
         else:
 
             def factory(path=path):  # type: ignore[no-untyped-def]
@@ -177,6 +244,10 @@ def run_seed(job: dict) -> dict:
         writer = csv.writer(f)
         writer.writerow(["table_size", "street", "latency_ns"])
         writer.writerows(latencies)
+    with (out / "djmm_trace.csv").open("w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["hand_id", "table_size", "street", "action"])
+        writer.writerows(trace)
     if not job["keep_replays"]:
         shutil.rmtree(out / "replays")
 
@@ -361,7 +432,7 @@ def write_results(results: list[dict], env: dict, args, out_dir: Path) -> str:
         for k in ("timeouts", "invalid_actions", "crashes")
     }
     lines = [
-        f"# Field benchmark: {team} vs. official random Hold'em field",
+        f"# Field benchmark: {team} vs. lineup `{env['lineup']}`",
         "",
         "Generated by `benchmarks/run_field_benchmark.py`; do not edit by hand.",
         "",
@@ -372,8 +443,8 @@ def write_results(results: list[dict], env: dict, args, out_dir: Path) -> str:
         f"`{env['arena_uv_lock_sha256'][:16]}...`",
         f"- Python {env['python']} on {env['platform']}; PokerKit "
         f"{env['pokerkit']}",
-        f"- Field: {len(results[0]['agents'])} teams (ours + nine seeded random "
-        "agents); table sizes "
+        f"- Field: {len(results[0]['agents'])} teams: ours + `{env['lineup']}` "
+        f"(`{env['lineup_spec']}`); table sizes "
         + ", ".join(sizes)
         + f"; `--hands {args.hands} --rounds {args.rounds}` "
         f"({results[0]['hands_per_size']} hands per team per size); "
@@ -472,7 +543,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--raw-dir", type=Path, required=True)
     parser.add_argument("--results", type=Path, required=True)
     parser.add_argument("--keep-replays", action="store_true")
+    parser.add_argument(
+        "--lineup",
+        default="random",
+        help="a name from LINEUPS or a spec such as 'r01,station:2,bluffer:6'",
+    )
     args = parser.parse_args(argv)
+    lineup_spec = LINEUPS.get(args.lineup, args.lineup)
 
     from importlib.metadata import version
 
@@ -487,9 +564,7 @@ def main(argv: list[str] | None = None) -> int:
     if field_root.exists():
         shutil.rmtree(field_root)
     field_root.mkdir(parents=True)
-    for source in sorted((arena_root / FIELD_SUBDIR).iterdir()):
-        if source.is_dir():
-            shutil.copytree(source, field_root / source.name)
+    stage_lineup(arena_root, lineup_spec, field_root)
     agent_commit = stage_revision(repo, args.rev, field_root / OUR_DIRNAME)
 
     lock = arena_root / "uv.lock"
@@ -508,6 +583,8 @@ def main(argv: list[str] | None = None) -> int:
         "sizes": " ".join(map(str, args.sizes)),
         "timeout_ms": f"{args.timeout_ms:g}",
         "jobs": str(args.jobs),
+        "lineup": args.lineup,
+        "lineup_spec": lineup_spec,
         "command": "python benchmarks/run_field_benchmark.py "
         + " ".join(
             "<path>" if os.path.isabs(a) else a  # keep local paths out of results
@@ -547,6 +624,9 @@ def main(argv: list[str] | None = None) -> int:
             allow_nan=False,
         ),
         encoding="utf-8",
+    )
+    (raw / "environment.json").write_text(
+        json.dumps(env, indent=1, sort_keys=True), encoding="utf-8"
     )
     print(write_results(results, env, args, args.results.resolve()))
     return 0
