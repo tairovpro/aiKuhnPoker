@@ -70,3 +70,11 @@ def test_conditioned_ring_still_never_folds_the_nut_straight(loaded):
     o, legal = decision(hand)
     action = team.act(o, legal)
     assert type(action).__name__ != "Fold" and hand.is_legal_action(action)
+
+def test_bettor_weights_made_hands_draws_and_air(loaded):
+    *_, ring_module, _ = parts(loaded)
+    board = ["9c", "8s", "2h"]
+    weigh = ring_module.range_weight(1.0, True, board)  # everyone in range
+    assert weigh(["9d", "4c"]) == 1.0  # a pair
+    assert weigh(["Jh", "Td"]) == pytest.approx(ring_module.DRAW_WEIGHT)
+    assert weigh(["Ad", "3c"]) == pytest.approx(ring_module.AIR_WEIGHT)

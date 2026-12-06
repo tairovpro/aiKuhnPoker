@@ -11,6 +11,7 @@ from multiway import (
     call_cost,
     call_ev,
     closes_betting,
+    improves_board,
     live_opponents,
     made_or_draw,
     showdown_equity,
@@ -170,7 +171,11 @@ CALL_MARGIN = 0.03  # equity margin required when betting can continue
 RAISER_WIDTH = 0.30
 CALLER_WIDTH = 0.80
 OUTSIDE_WEIGHT = 0.05  # weight of hands outside a player's width
-AIR_WEIGHT = 0.35  # weight of air for the player whose bet we face
+# C2: the player whose bet we face holds mostly made hands: a pair or better
+# that improves on the board weighs 1, a flush or open-ended straight draw
+# 0.6, anything else 0.15.
+AIR_WEIGHT = 0.15  # weight of air for the player whose bet we face
+DRAW_WEIGHT = 0.6  # weight of a draw (no made hand) for that player
 
 
 def range_weight(width, bettor, board):
@@ -182,6 +187,8 @@ def range_weight(width, bettor, board):
             w = 1.0 if PERCENTILE[hand_class(list(hand))] <= width else OUTSIDE_WEIGHT
             if bettor and not made_or_draw(hand, board):
                 w *= AIR_WEIGHT
+            elif bettor and not improves_board(hand, board):
+                w *= DRAW_WEIGHT
             cache[key] = w
         return cache[key]
 

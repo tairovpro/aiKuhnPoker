@@ -122,6 +122,12 @@ def _river_heads_up(hole, board, deck, budget, weight=None):
     return (score / mass if mass else 0.5), total
 
 
+def improves_board(hand, board):
+    """A pair or better that improves on the board's own hand."""
+    hand, board = list(hand), list(board)
+    return evaluate(hand + board)[0] > evaluate(board)[0]
+
+
 def made_or_draw(hand, board):
     """A pair or better that improves on the board, or (before the river) a
     flush draw or open-ended straight draw that uses a card of ``hand``."""
