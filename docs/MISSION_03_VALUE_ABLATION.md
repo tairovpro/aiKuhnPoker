@@ -119,3 +119,65 @@ These counts describe what changed; together with paired seeds (identical
 deals, memoryless synthetic opponents, chips in changed hands equal to the
 total difference) they make the attribution strong, but they are not a
 controlled experiment on each hand.
+## Results: confirmation (fresh seeds 3001-3020)
+
+The shortlist chosen on screening (H1, H2, F001) and A2, 20 seeds per field
+([confirmation_effects.csv](../benchmarks/mission03/confirmation_effects.csv),
+per-run rows in [confirmation_runs.csv](../benchmarks/mission03/confirmation_runs.csv)).
+
+| Config | value | stations | bluffers | mixed | synthetic | random | pooled |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| H1 | +156.20 ± 7.62 * | +578.94 ± 24.82 * | +2.30 ± 4.09 | +31.84 ± 6.65 * | +56.71 ± 7.90 * | +26.31 ± 5.04 * | +142.05 ± 4.78 |
+| H2 | +154.22 ± 7.83 * | +577.28 ± 24.79 * | +2.50 ± 3.92 | +33.51 ± 7.50 * | +57.65 ± 8.21 * | +26.15 ± 4.61 * | +141.89 ± 4.82 |
+| F001 | +153.51 ± 7.80 * | +577.04 ± 24.75 * | +2.50 ± 3.92 | +33.43 ± 7.49 * | +57.58 ± 8.23 * | +26.40 ± 4.64 * | +141.75 ± 4.81 |
+
+H2 by table size (pooled over fields): 2 seats 0 (the heads-up agent is
+unchanged), 6 seats +223.40 ± 9.28, 9 seats +202.25 ± 11.23. Overall bb/100
+weighs the three sizes equally, as the tournament does.
+
+Our results (net chips over 20 seeds, overall bb/100, faults, act() p99 and
+maximum):
+
+| Field | A2 chips | A2 bb/100 | H2 chips | H2 bb/100 | Faults | H2 p99 / max ms |
+| :--- | ---: | ---: | ---: | ---: | ---: | :--- |
+| value | +276,362 | +224.47 | +466,243 | +378.69 | 0 | 23.3 / 77.7 |
+| stations | +780,108 | +633.62 | +1,490,857 | +1,210.90 | 0 | 30.4 / 55.6 |
+| bluffers | +402,879 | +327.22 | +405,955 | +329.72 | 0 | 31.8 / 56.7 |
+| mixed | +424,153 | +344.50 | +465,415 | +378.02 | 0 | 29.1 / 53.0 |
+| synthetic | +403,347 | +327.60 | +474,324 | +385.25 | 0 | 30.3 / 58.0 |
+| random | +370,249 | +300.72 | +402,444 | +326.87 | 0 | 26.5 / 51.8 |
+
+## Nine-seat bluffer check
+
+The Mission 01 QA kit is not in the repository, so its method could not be
+rerun. Substitute: the `bluffers` field at 9 seats only, seeds 1-10 and
+3001-3020 ([nine_seat_bluffers.csv](../benchmarks/mission03/nine_seat_bluffers.csv)).
+
+| Config | seeds 1-10 | seeds 3001-3020 | pooled |
+| :--- | ---: | ---: | ---: |
+| H1 | -5.17 ± 5.80 | -5.03 ± 4.64 | -5.10 ± 3.71 |
+| H2 | -0.71 ± 5.55 | -4.12 ± 4.41 | -2.41 ± 3.54 |
+| F001 | -0.71 ± 5.55 | -4.12 ± 4.41 | -2.41 ± 3.54 |
+
+No measurable change. Calling decisions and value extraction were examined
+separately (seeds 3001-3020, A2 to H2): our ring agent met only 10 spots
+where nobody had bet (no bets by either version) and 46 postflop bets (A2
+folded 60.9% and called 39.1%; H2 folded 55.3%, called 39.5%, raised 5.3%).
+Of the 123 hands that changed, 116 changed first preflop (88 calls became
+folds, 15 raises became calls, 13 folds became calls), moved by the
+player-id statistics; net -1,689 chips. Against this field at nine seats
+the agent's results come from its preflop charts, which Mission 03 does not
+change, so the repairs neither fix nor worsen whatever weakness is there.
+
+## Conclusions
+
+1. The Phase 2 value-heavy regression came from the value *betting*
+   threshold (0.80): it checks hands that calling stations pay off. It was
+   not caused by calling too much, and the raise cap is irrelevant.
+2. With correct equity and A2's own thresholds (bet 0.55, raise 0.78, no
+   cap), the ring agent gains about +142 bb/100 pooled against A2 on fresh
+   seeds, positive or neutral on every field.
+3. The correctness fixes after the equity (terminal-call EV, player ids,
+   complete history) are worth about zero chips here; they are kept because
+   they make the agent's arithmetic and statistics right, not because they
+   win on these fields.

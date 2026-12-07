@@ -146,3 +146,36 @@ A configuration is shortlisted for independent QA only if all hold:
   with A2 as the control, plus the nine-seat bluffer check. The three are
   statistically indistinguishable on screening; the confirmation decides
   criteria 4 and 5 for each, nothing else changes.
+## M3-D11. Confirmation and the shortlist for QA (2026-12-06)
+
+- **Confirmation** (fresh seeds 3001-3020, six fields, single queue): every
+  run had zero timeouts, invalid actions and crashes; act() p99 29-31 ms and
+  slowest decision 59-78 ms for the candidates (A2: 34 ms and 146 ms).
+- **Criteria 4 and 5 against A2, pooled:** H1 +142.05 ± 4.78, H2 +141.89 ±
+  4.82, F001 +141.75 ± 4.81; on every field each is above -2 SE (bluffers
+  about +2.4, not significant; the others significantly positive). All
+  three meet criteria 1-5.
+- **Criterion 1 completed:** H1 `8fc7395` and H2 `700d497` pass the official
+  validator; F001 was committed as `fc36110` (branch `candidate/phase3-f001`,
+  H2 with `RAISE_CAP = 1`) and passes the validator, the tests under both
+  arenas and the clean-build load check. The clean builds of H2 and F001 do
+  not fold the seed-1194 spot.
+- **Between the three:** pooled differences of at most 0.3 bb/100, far below
+  one standard error. H2 against H1 is -0.16 ± 0.63 pooled but -1.98 ± 0.76
+  on the value field in confirmation (-0.46 ± 0.90 in screening). F001's cap
+  has no measurable effect.
+- **Recommendation for independent QA (not for submission):**
+  1. **H2** (`700d497`; branch tip carries identical runtime files): the full
+     Mission 03A correctness set with A2's value-policy levels.
+  2. **H1** (`8fc7395`): same chips, without the complete-history statistics
+     (its statistics remain partial, Mission 03A.2 not met); slightly better
+     on the value field in confirmation.
+  3. **F001** (`fc36110`): no advantage over H2; listed because it met the
+     criteria.
+- **Nine-seat bluffer check** (9 seats only, 30 seeds): H2 against A2 -2.41 ±
+  3.54, H1 -5.10 ± 3.71: no measurable change. At 9 seats against this field
+  the ring agent faced only 10 unopened and 46 facing-bet postflop spots in
+  20 seeds; the few changed hands are preflop decisions moved by the
+  player-id statistics. The weakness, if it is there, is in the preflop
+  charts, which this mission does not touch.
+- A2 stays the submitted agent; A1 stays the fallback. Nothing is merged.

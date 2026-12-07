@@ -22,7 +22,41 @@ Related documents: [MISSION_03_DECISION_LOG.md](MISSION_03_DECISION_LOG.md)
 | `b5ebf00` | preregistered experiment plan (before any policy comparison) |
 | `95fc258` | clean builder derives the file list from `agent.py` and checks it loads; also adds `tools/factorial.py` |
 | `d6cdb15` | correctness report |
+| `dd780f5` | screening results and shortlist, recorded before confirmation |
+| `a18ffd9` | `tools/summarize_runs.py` and the screening, confirmation and nine-seat CSVs |
+| `fc36110` | candidate F001 (H2 with `RAISE_CAP = 1`), on branch `candidate/phase3-f001` |
+| later | documentation only (ablation report, status, decision log) |
 
+Runtime files at the branch tip are identical to H2 `700d497`.
+
+## Outcome
+
+Mission 03A found and fixed four defects (see the correctness report): the
+placeholder equity that folded the seed-1194 nut straight, the all-in call
+treated as terminal with players still to act, statistics that mixed seats
+and missed actions after our fold, and a clean build that omitted a module.
+Mission 03B separated the three value-policy factors: the bet threshold
+caused the Phase 2 value-heavy regression; the raise cap does nothing.
+
+## Shortlist for independent QA
+
+All three meet the preregistered criteria 1-5 (M3-D8). Confirmation seeds
+3001-3020, paired against A2, pooled over six fields:
+
+| Rank | Name | Commit | Pooled vs A2 | Official validator (42a81e9) | Tests (6fcd8d3 / 42a81e9) | Clean build: loads, contract on 6fcd8d3, seed 1194 |
+| ---: | :--- | :--- | ---: | :--- | :--- | :--- |
+| 1 | **H2** | `700d497` | +141.89 ± 4.82 | pass | 75 / 73 + 2 skipped | yes, 9/9, RaiseTo(33) |
+| 2 | H1 | `8fc7395` | +142.05 ± 4.78 | pass | 69 / 68 + 1 skipped | yes, 9/9, RaiseTo(33) |
+| 3 | F001 | `fc36110` | +141.75 ± 4.81 | pass | 75 / 73 + 2 skipped | yes, 9/9, RaiseTo(33) |
+| ref | A2 (submitted) | `893f4a1` | 0 | pass | 18 / 18 | yes, 9/9, Fold |
+
+The three are statistically indistinguishable in chips. H2 is ranked first
+because it is the only one that also meets Mission 03A.2 (complete opponent
+history); H1 was 1.98 ± 0.76 bb/100 better on the value field in
+confirmation but not in screening; F001's cap has no measurable effect.
+Zero timeouts, invalid actions and crashes in all 106 Mission 03 runs.
+Recommendation only: no candidate replaces the submitted A2 without the
+team's explicit decision.
 ## Candidate matrix
 
 Every configuration is a commit, plus `--set` overrides of `6to9table.py`
