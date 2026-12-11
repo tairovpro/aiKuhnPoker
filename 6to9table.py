@@ -6,6 +6,7 @@ from collections import defaultdict
 
 from arena import Call, Check, Fold, RaiseTo
 
+from cards import PERCENTILE
 from history import preflop_actions
 from multiway import call_ev, classify_call, live_opponents, showdown_equity
 from safeguards import DEADLINE_ERRORS, Budget
@@ -177,6 +178,13 @@ VPIP_PRIOR = 0.40
 PFR_PRIOR = 0.17
 PRIOR_HANDS = 20
 MIN_WIDTH = 0.05
+# Preflop defence against one raise (Mission 04): A2/H2 fold most hands
+# outside fixed call charts, even strong ones against a loose raiser. With
+# DEFEND_FACTOR > 0 we also call a single raise of at most DEFEND_MAX_BB big
+# blinds with any hand in the best DEFEND_FACTOR * (raiser's smoothed PFR)
+# share of starting hands. 0 = H2.
+DEFEND_FACTOR = 0.0
+DEFEND_MAX_BB = 4.0
 
 
 class RangeChartAgent:
@@ -326,7 +334,15 @@ class RangeChartAgent:
                     3 if has_position(o.seat, rs, o.dealer_seat, n) else 4
                 ) + min(cold, 2)
                 return R_(mult * o.current_bet) or call
-            return call if hand in cs_ and (to <= 0.25 * tot or hand in PREM) else fold
+            if hand in cs_ and (to <= 0.25 * tot or hand in PREM):
+                return call
+            if (
+                DEFEND_FACTOR
+                and o.current_bet <= DEFEND_MAX_BB * bb
+                and PERCENTILE[hand] <= DEFEND_FACTOR * self.pfr(rid)
+            ):
+                return call
+            return fold
         if k == 2:  # facing a 3-bet / squeeze
             op = h[ri[0]].seat == o.seat
             if hand in (F4O if op else F4C):

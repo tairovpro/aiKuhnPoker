@@ -116,3 +116,22 @@ def test_range_model_acts_legally_and_in_time(loaded, monkeypatch):
             assert is_legal(hand, action)
             hand.apply_action(seat, action)
         team.hand_finished(hand.result())
+
+
+def test_raise_defence_switch(loaded, monkeypatch):
+    """DEFEND_FACTOR 0 (H2) folds AJo to an early 3bb raise; with the switch on
+    the hand is inside 0.8 x the raiser's PFR (prior 0.17) and is called."""
+    _, ring_mod, _, team = modules(loaded)
+    ring = team.ring
+    players = [f"p{i}" for i in range(6)]  # p2 UTG raises, p3 (us) to act
+    hand = HoldemHand(players, seed=33, hand_id="defend")
+    play(hand, RaiseTo(6))
+    o, legal = decision(hand)
+    assert o.player_id == "p3"
+    monkeypatch.setattr(ring_mod, "hc", lambda cards: "AJo")
+    ring.new_hand(o)
+    assert isinstance(ring.pre(o, legal), Fold)
+    monkeypatch.setattr(ring_mod, "DEFEND_FACTOR", 0.8)
+    assert isinstance(ring.pre(o, legal), Call)
+    monkeypatch.setattr(ring_mod, "DEFEND_MAX_BB", 2.5)  # a 3bb raise is too big
+    assert isinstance(ring.pre(o, legal), Fold)
