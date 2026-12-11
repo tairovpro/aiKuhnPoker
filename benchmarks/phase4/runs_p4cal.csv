@@ -1,0 +1,3 @@
+label,field,seeds,agent_commit,overrides,hands,net_chips,bb_per_100,bb_per_100_2,bb_per_100_6,bb_per_100_9,faults,decisions,p50_ms,p95_ms,p99_ms,max_ms
+A2,replica,31047982374 42 1137,893f4a13e3b9,,9072,21764,119.95,152.63,79.05,128.17,0,15677,0.02,19.33,31.08,53.82
+H2,replica,31047982374 42 1137,700d49757b9a,,9072,21443,118.18,152.63,12.14,189.78,0,15708,0.03,19.24,31.19,54.46

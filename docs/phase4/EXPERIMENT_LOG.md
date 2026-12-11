@@ -194,4 +194,64 @@ toward the priors early in each table) overstate them.
 | LOOSE_CUTOFF 0.5 | −19.86 ± 6.38 | +48.88 ± 4.16 |
 | wide priors + LOOSE_CUTOFF 0.5 | −4.98 ± 8.55 | +41.39 ± 4.05 |
 | LOOSE_CUTOFF 0.35 | −5.88 ± 7.68 | +41.62 ± 3.89 |
-| ranges off (X2e50: H2 + BET_EQ 0.50 + BET_SIZE 0.8) | +9.13 ± 3.80 | (see §6) |
+| ranges off (X2e50: H2 + BET_EQ 0.50 + BET_SIZE 0.8) | +9.13 ± 3.80 | +32.63 ± 3.98 |
+| split cutoffs (LOOSE_CUTOFF 0.35, LOOSE_VPIP 0.70) | −18.80 ± 3.17 | +53.41 ± 4.10 |
+| wide priors + split cutoffs (wL35v70 = P4-002) | **−1.58 ± 7.15** | **+47.45 ± 3.77** |
+
+wL35v70 on the bluffers field: +1.22 ± 3.40. The split cutoffs alone left the
+9-seat result unchanged (−65.74, as P4-001). The misread players in those
+spots were callers early in each table, held below the 0.70 caller cutoff by
+the 0.40 VPIP prior. Wide priors fix that, and the cutoffs keep frequent
+raisers random.
+
+## 6. Bet size on class field v2 (seeds 4001–4010)
+
+v2 models answer five bands of bet size (P4-D9). Against H2: P4-001 +52.44 ±
+6.65; with bets of 0.6 pot +25.21 ± 3.28; with 1.0 pot +39.94 ± 5.05; P4-002
++47.03 ± 7.84. Paired: 0.8 against 0.6 +27.22 ± 7.04 (z 3.87); 0.8 against
+1.0 +12.49 ± 7.58 (z 1.65). 0.8 pot is kept.
+
+## 7. P4-002 / P4-003 confirmation, fresh seeds (05:11–05:32)
+
+P4-002 = `c84b838`, P4-003 = `13061b6` (branch
+`candidate/p4-003-betting-only`). Against H2 on the same fresh seeds; the H2
+runs are those of §4:
+
+| Field | P4-002 | P4-003 |
+| :--- | ---: | ---: |
+| class (5001–5016) | +50.92 ± 3.92 | +31.33 ± 1.55 |
+| value | +103.87 ± 6.06 | +102.05 ± 3.73 |
+| stations | +94.99 ± 14.97 | +92.00 ± 14.38 |
+| bluffers | −1.20 ± 2.36 | −0.27 ± 2.12 |
+| mixed | +6.74 ± 5.47 | +6.13 ± 4.37 |
+| synthetic | +7.76 ± 3.49 | +7.61 ± 2.70 |
+| random | +12.85 ± 9.87 | +13.93 ± 9.41 |
+
+P4-002 − P4-003 on the class field: +19.59 ± 2.99. P4-002 robustness at the
+screening seeds (4001–4004): value +115.05, stations +95.24, bluffers +1.22,
+mixed +0.69, synthetic −1.58, random −3.27 (all within rule 2).
+
+### 7.1 Call premium on top of P4-002 (rejected)
+
+| P4-002 + FACE_PREMIUM | class (vs P4-002) | bluffers | synthetic |
+| :--- | ---: | ---: | ---: |
+| 0.08 | +8.75 ± 2.71 | +0.98 ± 1.13 | **−11.59 ± 3.27** |
+| 0.15 | +12.95 ± 3.60 | −2.92 ± 3.60 | **−41.22 ± 7.53** |
+
+Both fail rule 2 on the synthetic field: a fixed discount on every bet faced
+over-folds against random bettors.
+
+## 8. Files
+
+- `benchmarks/phase4/screening_class.csv`: every class-field configuration
+  against H2, seeds 4001–4010.
+- `benchmarks/phase4/robust_<field>.csv`: robustness runs against H2, seeds
+  4001–4004.
+- `benchmarks/phase4/confirm_<field>.csv` and `confirm_class_vs_A2.csv`:
+  fresh-seed confirmation.
+- `benchmarks/phase4/class_v2.csv`: bet-size runs on class field v2.
+- `benchmarks/phase4/runs_p4.csv`, `runs_p4cal.csv`, `runs_p4r.csv`: one row
+  per run (commit, overrides, seeds, chips, bb/100 by size, faults, latency).
+- Raw outputs (replays, traces, per-seed reports) stay outside version
+  control in `.work/bench-runs/p4-*`, `p4cal-*`, `p4r-*`. Opponent models and
+  replay-derived data stay in `.work/phase4/analysis*`.

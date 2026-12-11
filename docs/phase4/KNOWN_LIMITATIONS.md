@@ -62,3 +62,34 @@ approximate. Ordered by how much each could matter in the final tournament.
     500 ms deadline after the fact. The agent's internal budget is 150 ms; if
     it expires before 100 draws the agent falls back to check, call or fold.
     The largest decision times seen are reported with each candidate.
+
+## Added after confirmation
+
+11. **Most of the bet-size gain comes from callers.** Against the class
+    models, about half of P4-002's gain over H2 comes from the
+    calling-station model (C5), mainly through 0.8-pot value bets. If the
+    final field holds fewer callers, the gain shrinks. On v2, 0.8 pot still
+    beat 0.6 pot by +27 against models that answer bet size in five bands,
+    but those bands are coarse and come from three runs of data.
+12. **The range model's assumptions.** Ranges narrow only when we face a bet,
+    start near random (priors 0.70 / 0.30) and ignore players raising at
+    least 35% or entering at least 70% of hands. They do not use showdown
+    reveals, bet sizes or later-street actions. An opponent who plays tight
+    preflop but bluffs often after the flop is still overrated. Of the class
+    models, C7 behaves partly like this.
+13. **Process deviation.** P4-001's confirmation runs were started before its
+    synthetic robustness run finished. That run failed the preregistered rule,
+    so P4-001 was not accepted despite its fresh-seed results
+    (EXPERIMENT_LOG §4, DECISION_LOG P4-D10). For P4-002, the screening-seed
+    robustness runs on value, stations, mixed and random ran at the same time
+    as its confirmation (synthetic and bluffers had been screened first); all
+    passed. For P4-003, only the synthetic field was screened before
+    confirmation.
+14. **No independent check yet.** As of 05:35, Codex had not published a
+    protocol, baseline results or audit findings in `coordination/`. All
+    evidence here is Claude's own. The validator and benchmark commands in
+    the manifest are there so that Codex can reproduce them.
+15. **Fresh seeds are still development seeds.** The confirmation seeds
+    (5001–5016, 5001–5006) were opened after the candidates were defined and
+    used once per candidate. They were then reused for P4-002 and P4-003
+    after P4-001, so they are not a sealed holdout.

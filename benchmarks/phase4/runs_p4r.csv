@@ -1,0 +1,3 @@
+label,field,seeds,agent_commit,overrides,hands,net_chips,bb_per_100,bb_per_100_2,bb_per_100_6,bb_per_100_9,faults,decisions,p50_ms,p95_ms,p99_ms,max_ms
+H2,synthetic,4001 4002 4003 4004,700d49757b9a,,12312,97563,396.21,341.18,549.1,298.36,0,17492,0.03,24.76,39.99,89.15
+X9f,synthetic,4001 4002 4003 4004,618e7e887597,6to9table.py:RANGE_MODEL=True 6to9table.py:RANGE_FACING_ONLY=True,12312,90050,365.7,341.18,520.8,235.12,0,17425,0.03,25.57,40.71,114.39

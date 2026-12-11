@@ -164,3 +164,23 @@ it stops being strength-based. It is not tuned to an opponent identity. If
 it passes the synthetic and bluffers fields and keeps most of the class gain,
 it becomes P4-002; otherwise the betting-only change is the fallback
 candidate.
+
+## P4-D11 Candidates P4-002 and P4-003 (05:10)
+
+- **P4-002** `c84b838` = P4-001 with VPIP_PRIOR 0.70, PFR_PRIOR 0.30,
+  LOOSE_CUTOFF 0.35 and LOOSE_VPIP 0.70 (screening wL35v70: synthetic −1.58
+  ± 7.15, class +47.45 ± 3.77 against H2). Version 0.4.2.
+- **P4-003** `13061b6` (branch `candidate/p4-003-betting-only`) = H2's ring
+  agent with BET_EQ 0.50 and BET_SIZE 0.8 only, no ranges (screening X2e50:
+  class +32.63 ± 3.98, synthetic +9.13 ± 3.80). Version 0.4.3. It is the
+  simplest supported change and the fallback.
+
+## P4-D12 Shortlist and recommendation (05:35)
+
+Fresh-seed confirmation (EXPERIMENT_LOG §7): P4-002 and P4-003 meet every
+preregistered rule; P4-001 does not (rule 2, P4-D10). P4-002 beats P4-003 on
+the class field by +19.59 ± 2.99, more than one SE, so rule 4's preference
+for the simpler candidate does not apply. Recommended for independent
+evaluation: **P4-002**. Alternate: P4-003. P4-001 is kept on record only.
+The FACE_PREMIUM add-on was rejected (§7.1). Neither candidate is submitted
+or merged; that requires Codex's evaluation and Max's approval.

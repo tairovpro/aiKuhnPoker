@@ -119,3 +119,128 @@ teams is kept out of the repository with the other replay-derived data).
 A2's chip flow (each hand's result split among the opponents in proportion to
 their opposite results) shows most of its 6- and 9-seat profit came from C5.
 At 6 seats it lost to C3 (−1,088 chips) and C8 (−611).
+
+## 2. How candidates were measured
+
+- **Class field** (primary): DJMM plus eight models of the original class
+  opponents, seated as in the official tournament (9 teams, the official
+  schedule). Each model plays the action frequencies its team showed in the
+  three official runs, by table size, position class, street, preflop raise
+  count or bet size faced, number of opponents and hand-strength bucket
+  (`benchmarks/clone_opponent.py`, built by `tools/phase4/replay_analysis.py`).
+  On the official seeds this field reproduced A2's real result (+120.0
+  against +115.1 bb/100) and dealt exactly the official cards.
+- **Class field v2**: the same models with five bands for the bet faced
+  (0.45 / 0.7 / 0.9 / 1.3 pot) instead of two. v1 cannot see the difference
+  between 0.6-, 0.8- and 1.0-pot bets; v2 can (DECISION_LOG P4-D9).
+- **Robustness fields**: the six Mission 03 fields (value-heavy, all stations,
+  bluffers, mixed, synthetic, random; ten teams). They contain opponent types
+  the class did not have, such as players who raise random hands half the
+  time.
+- **Protocol** (preregistered, EXPERIMENT_LOG §0): paired seeds, seeds as the
+  independent unit, standard errors from per-seed differences. Screening on
+  class seeds 4001–4010 and robustness seeds 4001–4004; confirmation on fresh
+  seeds (class 5001–5016, others 5001–5006). The official seeds were used only
+  for calibration. Codex's sealed holdout was not touched.
+- **Per-opponent chip flow** (`tools/phase4/chip_flow.py`) and changed-decision
+  diagnostics (`tools/diagnose_runs.py`) for every accepted change.
+
+## 3. What changed in the agent
+
+Only the 3–9-seat module (`6to9table.py`) and the equity engine
+(`multiway.py`) changed. The heads-up module, the preflop charts and the
+call classification are H2's. Every change is a module constant whose H2
+value reproduces H2 exactly (P0: 52,023 identical decisions).
+
+1. **Opponent ranges when facing a bet** (`RANGE_MODEL`,
+   `RANGE_FACING_ONLY`). When we face a bet, the equity simulation deals each
+   live opponent a hand from a narrowed range instead of a random hand:
+   - a player who raised preflop this hand holds a hand from the best
+     (smoothed PFR) share of starting hands;
+   - a player who called holds one from the best (smoothed VPIP) share;
+   - a big blind who only checked keeps a random hand.
+
+   Rates are per player id, counted from the complete public history of every
+   finished hand at the table. With nobody betting, equity stays against
+   random hands. This answers the diagnosed H2 leak: against the class's tight
+   players, calls based on random-hand equity lost (−2,829 chips in 92
+   changed hands on the calibration seeds). Using ranges for our own betting
+   decisions as well (X9) lost value bets on the value field, so it was
+   restricted to facing bets.
+2. **Robust starting ranges** (P4-002: `VPIP_PRIOR` 0.70, `PFR_PRIOR` 0.30,
+   `LOOSE_CUTOFF` 0.35 for raisers, `LOOSE_VPIP` 0.70 for callers). The arena
+   gives every table a fresh agent, so each table starts with no data and the
+   priors dominate its first few dozen hands. A player now starts close to
+   random and is narrowed only as the table shows tight play. A player who
+   raises 35% or enters 70% of hands keeps a random hand: raising that often
+   is not strength-based. No class player raised that often at 6–9 seats;
+   the most aggressive raised 21–23%. This removed the synthetic-field loss
+   that P4-001 showed against random-hand raisers.
+3. **Value betting** (`BET_EQ` 0.55 → 0.50, `BET_SIZE` 0.6 → 0.8 pot). The
+   real class players called bets of 0.7–0.9 pot nearly as often as
+   0.45–0.7-pot bets (weak hands folded 52% against 47%). On v2, 0.8-pot bets
+   beat 0.6-pot bets by +27.22 ± 7.04 bb/100 and 1.0-pot bets by +12.5. The
+   1.0-pot advantage seen on v1 was an artifact of its coarse bands.
+
+## 4. Results
+
+Fresh confirmation seeds, paired against H2 (details and all fields in
+`CANDIDATE_COMPARISON.md`):
+
+| Candidate | Class field | value | stations | bluffers | mixed | synthetic | random |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **P4-002** `c84b838` | **+50.92 ± 3.92** | +103.87 | +94.99 | −1.20 ± 2.36 | +6.74 | +7.76 | +12.85 |
+| P4-003 `13061b6` | +31.33 ± 1.55 | +102.05 | +92.00 | −0.27 ± 2.12 | +6.13 | +7.61 | +13.93 |
+| P4-001 `524356a` | +58.83 ± 3.31 | +101.89 | +74.57 | −3.49 ± 3.77 | −0.34 | −9.33 | +18.06 |
+
+Against A2 on the class field: H2 +13.54 ± 6.76, P4-002 +64.46 ± 7.00. P4-002
+by table size against H2: 2 seats 0 (unchanged), 6 seats +63.56 ± 8.40, 9
+seats +89.21 ± 9.21. Zero timeouts, invalid actions or crashes in 110 Phase 4
+benchmark runs (2.44 million hands, 4.07 million of our decisions). The
+worst p99 decision time was 48 ms; the largest single decision took 284 ms,
+recorded while about 34 benchmark processes shared 32 hardware threads.
+P4-002's own worst was 177 ms.
+
+## 5. Rejected or not adopted, and why
+
+| Change | Evidence (bb/100, against the stated reference) | Reason |
+| :--- | :--- | :--- |
+| Ranges in every decision (X9) | value field −53.62 ± 18.82 vs H2 | lost value bets against stations sharing a pot with tight players |
+| P4-001 priors (VPIP 0.40, PFR 0.17), no cutoffs | synthetic −23.25 ± 3.86 vs H2 | overstated random-hand raisers; fixed in P4-002 |
+| Bets of 1.0 pot | v2 class: 0.8 pot beat 1.0 by +12.49 ± 7.58 | v1 advantage was an artifact of its coarse size bands |
+| Raise threshold 0.70 (X4a, X9r70) | −1.17 ± 2.55; X9 +18.40 vs X9 alone +19.43 | no effect |
+| Preflop defence vs one small raise (X10b, X9d8) | +2.72 ± 3.77; +3.90 ± 3.38 over X9 | not significant |
+| Faster-adapting priors (X9v50) | −2.84 ± 1.90 vs X9 | no gain |
+| Call premium scaled by bet size, on H2 (X6a/b/c) | class +13 to +35, but on top of P4-002 synthetic −11.59 ± 3.27 (0.08) and −41.22 ± 7.53 (0.15) | over-folds against random bettors |
+| Wide priors alone, cutoffs alone (P4-001w, L5, L35, L35v70) | synthetic −12.6, −19.9, −5.9, −18.8; class +49.3, +48.9, +41.6, +53.4 | each failed one of the two fields; the combination (P4-002) passed both |
+
+Not attempted: CFR or other learned strategies (out of scope by the Mission 03
+rules and the overnight time box); bluffing (no fold-equity experiment was
+run; the agent still bets only for value); heads-up changes (heads-up was the
+class's best result and was preserved).
+
+## 6. Does it generalize?
+
+- **Table sizes.** The ring changes help at both 6 and 9 seats (fresh class
+  seeds +63.6 and +89.2). 2-seat play is identical to A2 by construction.
+- **Opponent types.** Large gains against callers (value +104, stations +95)
+  come mainly from the larger value bets. Against bluffers, random players
+  and mixed fields the effect is near zero to mildly positive. No field is
+  significantly negative on fresh seeds.
+- **Concentration.** Against the class models, P4-002's gain over H2 comes
+  from all eight opponents. The calling-station model (C5) supplies about
+  half of it at 6 and 9 seats. The range model's own gain over P4-003
+  (+19.6) is spread over C1, C2, C3, C5 and C6.
+- **What is not known.** How the final submissions play. The models describe
+  the initial agents.
+
+## 7. Recommendation
+
+Consider submitting **P4-002, commit
+`c84b83872c27784105101bdcde0b82de0d53826f`** (branch
+`feature/phase4-final-optimization`). A clean build is at
+`.work/submission/P4-002`, and the ZIP and its hashes are listed in
+`coordination/candidate_manifest.json`. If reviewers prefer the simplest
+change, P4-003 (`13061b6`) keeps two thirds of the class-field gain without
+the opponent model. Neither is approved for submission by this report: Codex's
+independent evaluation and Max's decision are still required.
