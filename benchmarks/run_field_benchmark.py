@@ -113,7 +113,8 @@ def stage_clones(spec_path: Path, field_root: Path) -> list[str]:
     source = CLONE_SOURCE.read_text(encoding="utf-8")
     folders = []
     for entry in json.loads(spec_path.read_text(encoding="utf-8")):
-        model = json.loads((spec_path.parent / entry["model"]).read_text(encoding="utf-8"))
+        model_path = spec_path.parent / entry["model"]
+        model = json.loads(model_path.read_text(encoding="utf-8"))
         folder = field_root / entry["folder"]
         folder.mkdir()
         (folder / "agent.py").write_text(

@@ -44,8 +44,9 @@ def test_the_nut_straight_is_never_folded(loaded, three_way):
 def spy_on_equity(monkeypatch, ring, value=0.5):
     seen = {}
 
-    def spy(hole, board, opponents, seed, budget, *args):
+    def spy(hole, board, opponents, seed, budget, *args, **kwargs):
         seen["opponents"] = opponents
+        seen["widths"] = kwargs.get("widths")
         return value, 0
 
     monkeypatch.setattr(ring, "showdown_equity", spy)

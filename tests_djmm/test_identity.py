@@ -32,8 +32,10 @@ def test_actions_after_our_fold_are_counted(loaded):
     play(hand, Fold(), Call(), RaiseTo(8), Call(), Fold(), Call(), Call())
     ring.hand_finished(finish(hand))
     # We (p2) folded first; p4's raise came after and is still counted.
+    # [hands seen, raised preflop, entered preflop]; p0 only posted the blind.
     assert dict(ring.st) == {
-        "p0": [1, 0], "p1": [1, 0], "p3": [1, 0], "p4": [1, 1], "p5": [1, 0]
+        "p0": [1, 0, 0], "p1": [1, 0, 1], "p3": [1, 0, 1], "p4": [1, 1, 1],
+        "p5": [1, 0, 1],
     }
 
 
@@ -44,8 +46,10 @@ def test_blinds_and_postflop_raises_are_not_preflop_raises(loaded):
     play(hand, Call(), Call(), Call(), Call(), Call(), Check())  # all limp
     play(hand, Check(), RaiseTo(6))  # flop: p1 bets
     ring.hand_finished(finish(hand))
-    assert all(raised == 0 for _, raised in ring.st.values())
-    assert all(seen == 1 for seen, _ in ring.st.values())
+    assert all(raised == 0 for _, raised, _ in ring.st.values())
+    assert all(seen == 1 for seen, _, _ in ring.st.values())
+    # the big blind's check is not a voluntary entry; the limps are
+    assert ring.st["p1"][2] == 0 and ring.st["p2"][2] == 1
 
 
 def test_each_hand_is_counted_once(loaded):
@@ -56,7 +60,7 @@ def test_each_hand_is_counted_once(loaded):
     result = hand.result()
     ring.hand_finished(result)
     ring.hand_finished(result)  # a repeated callback must not count again
-    assert ring.st["p2"] == [1, 1]
+    assert ring.st["p2"] == [1, 1, 1]
 
 
 def test_statistics_follow_a_player_across_seats(loaded):
@@ -69,8 +73,8 @@ def test_statistics_follow_a_player_across_seats(loaded):
     hand = observed_hand(ring, moved, 7, "second", hero="p0")
     play(hand, RaiseTo(6), Fold(), Fold(), Fold(), Fold(), Fold())  # p1 raises
     ring.hand_finished(hand.result())
-    assert ring.st["p2"] == [2, 1] and ring.st["p1"] == [2, 1]
-    assert ring.st["p5"] == [2, 0]
+    assert ring.st["p2"] == [2, 1, 1] and ring.st["p1"] == [2, 1, 1]
+    assert ring.st["p5"] == [2, 0, 0]
 
 
 def test_raiser_history_is_looked_up_by_player_id(loaded, monkeypatch):
@@ -108,6 +112,6 @@ def test_a_real_match_counts_every_hand_of_every_opponent(loaded):
               action_timeout_seconds=0.5)
     stats = dict(team.ring.st)
     assert set(stats) == set(opponents)
-    assert all(seen == 40 for seen, _ in stats.values())  # complete counting
+    assert all(seen == 40 for seen, _, _ in stats.values())  # complete counting
     assert stats["raiser"][1] == 40  # it raises preflop in every hand
     assert all(stats[c][1] == 0 for c in opponents if c != "raiser")

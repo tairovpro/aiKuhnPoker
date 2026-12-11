@@ -43,23 +43,33 @@ import random
 from dataclasses import dataclass
 from itertools import combinations
 
-from cards import DECK, evaluate
+from cards import DECK, PERCENTILE, evaluate, hand_class
 from safeguards import CHECK_EVERY
 
 MAX_DRAWS = 600  # deterministic work limit per estimate (SE <= 0.021)
 MIN_DRAWS = 100  # fewer when the clock fires: no estimate
 
 
-def showdown_equity(hole, board, opponents, seed, budget, max_draws=MAX_DRAWS):
+def showdown_equity(
+    hole, board, opponents, seed, budget, max_draws=MAX_DRAWS, widths=None
+):
     """(equity, draws): our expected share of the pot at showdown against
     ``opponents`` uniformly random hands, or (None, draws) when the budget
-    ran out before ``MIN_DRAWS`` draws."""
+    ran out before ``MIN_DRAWS`` draws.
+
+    ``widths`` (optional, one per opponent) narrows an opponent's hand to the
+    best ``width`` share of starting hands (see ``range_hands``); 1.0 means a
+    uniformly random hand. Without narrower widths the computation is exactly
+    the uniform one (same random stream, same result)."""
     hole, board = list(hole), list(board)
     if opponents <= 0:
         return 1.0, 0
     known = set(hole + board)
     deck = [c for c in DECK if c not in known]
     need = 5 - len(board)
+    if widths is not None and any(w < 1.0 for w in widths):
+        ranged = [range_hands(w, known) if w < 1.0 else None for w in widths]
+        return _ranged_equity(hole, board, deck, need, ranged, seed, budget, max_draws)
     if need == 0 and opponents == 1:
         return _river_heads_up(hole, board, deck, budget)
 
@@ -95,17 +105,73 @@ def pot_share(mine, theirs):
     return 1.0 / sharing
 
 
-def _river_heads_up(hole, board, deck, budget):
-    """Exact equity against one uniformly random hand on a complete board."""
+def _river_heads_up(hole, board, deck, budget, hands=None):
+    """Exact equity against one uniformly random hand on a complete board, or
+    against each hand of ``hands`` (a narrowed range) with equal weight."""
     mine = evaluate(hole + board)
     score = 0.0
     total = 0
-    for a, b in combinations(deck, 2):
+    for a, b in hands if hands is not None else combinations(deck, 2):
         if total % CHECK_EVERY == 0 and budget.expired():
             return None, total
         score += pot_share(mine, (evaluate([a, b] + board),))
         total += 1
     return score / total, total
+
+
+_BY_STRENGTH = []  # all 1,326 two-card hands, best first (built on first use)
+
+
+def range_hands(width, known=()):
+    """The best ``width`` share of the 1,326 starting hands, ranked by
+    ``cards.PERCENTILE`` (heads-up equity against a random hand), without the
+    hands that use a known card. Never empty unless every hand is blocked."""
+    if not _BY_STRENGTH:
+        _BY_STRENGTH.extend(
+            sorted(combinations(DECK, 2), key=lambda h: PERCENTILE[hand_class(h)])
+        )
+    top = max(1, min(len(_BY_STRENGTH), round(width * len(_BY_STRENGTH))))
+    return [h for h in _BY_STRENGTH[:top] if h[0] not in known and h[1] not in known]
+
+
+def _ranged_equity(hole, board, deck, need, ranged, seed, budget, max_draws):
+    """Monte Carlo equity when some opponents hold hands from a narrowed range
+    (``ranged``: one list of allowed hands per opponent, None = uniform).
+    A draw whose ranged hands collide is redrawn; if too few draws succeed,
+    the uniform estimate is returned instead."""
+    if len(ranged) == 1 and need == 0 and ranged[0]:
+        return _river_heads_up(hole, board, deck, budget, ranged[0])
+    ranged = [r or None for r in ranged]  # a fully blocked range: uniform
+    uniform = sum(r is None for r in ranged)
+    rng = random.Random(seed)
+    score = 0.0
+    draws = tries = 0
+    while draws < max_draws and tries < 4 * max_draws:
+        if tries % CHECK_EVERY == 0 and budget.expired():
+            break
+        tries += 1
+        used, hands = set(), []
+        for r in ranged:
+            if r is not None:
+                a, b = r[rng.randrange(len(r))]
+                if a in used or b in used:
+                    break
+                used.update((a, b))
+                hands.append([a, b])
+        else:
+            rest = [
+                c for c in rng.sample(deck, 2 * len(ranged) + need) if c not in used
+            ]
+            hands += [rest[i : i + 2] for i in range(0, 2 * uniform, 2)]
+            full = board + rest[2 * uniform : 2 * uniform + need]
+            theirs = (evaluate(h + full) for h in hands)
+            score += pot_share(evaluate(hole + full), theirs)
+            draws += 1
+    if draws < MIN_DRAWS and draws < max_draws:
+        if budget.fired:
+            return None, draws
+        return showdown_equity(hole, board, len(ranged), seed, budget, max_draws)
+    return score / draws, draws
 
 
 def live_opponents(o):

@@ -166,13 +166,25 @@ JAM_AT = 0.6  # move all-in when the target commits this share of our stack
 # pot before it (capped at one pot): opponents' betting ranges are stronger
 # than the uniform-random ranges the equity assumes. 0 = H2.
 FACE_PREMIUM = 0.0
+# Opponent ranges (Mission 04): when True, the equity simulation deals a player
+# who raised preflop this hand a hand from the best PFR share of starting hands
+# and a player who called preflop one from the best VPIP share, using that
+# player's own observed rates at this table, smoothed toward the priors with
+# PRIOR_HANDS hands of weight. A player who put in no voluntary chips preflop
+# (the big blind checking) keeps a uniformly random hand. False = H2.
+RANGE_MODEL = False
+VPIP_PRIOR = 0.40
+PFR_PRIOR = 0.17
+PRIOR_HANDS = 20
+MIN_WIDTH = 0.05
 
 
 class RangeChartAgent:
     def __init__(self):
-        # player id -> [hands seen, hands raised preflop]. Keyed by player, not
-        # seat: the arena moves every player to a new seat each hand.
-        self.st = defaultdict(lambda: [0, 0])
+        # player id -> [hands seen, hands raised preflop, hands entered
+        # preflop with a call or raise]. Keyed by player, not seat: the arena
+        # moves every player to a new seat each hand.
+        self.st = defaultdict(lambda: [0, 0, 0])
         self.new_hand()
         self.budget = Budget()
 
@@ -199,15 +211,41 @@ class RangeChartAgent:
             _, me, dealer, small, big, stacks = self.hand
             pre = preflop_actions(result.action_history, stacks, dealer, small, big)
             raisers = {e.player_id for e in pre if isinstance(e.action, RaiseTo)}
+            entered = {
+                e.player_id for e in pre if isinstance(e.action, (Call, RaiseTo))
+            }
             for pid in result.players:
                 if pid != me:
                     self.st[pid][0] += 1
                     self.st[pid][1] += pid in raisers
+                    self.st[pid][2] += pid in entered
         self.new_hand()
 
     def pfr(self, player_id):  # raise frequency, smoothed toward a 17% prior
-        h, r = self.st[player_id]
+        h, r, _ = self.st[player_id]
         return (r + 0.17 * 20) / (h + 20)
+
+    def widths(self, o):
+        """Range width per live opponent (RANGE_MODEL), from this hand's
+        public preflop actions and the player's observed rates; None when the
+        hand's start was not recorded."""
+        if self.hand is None or self.hand[0] != o.hand_id:
+            return None
+        _, _, dealer, small, big, stacks = self.hand
+        pre = preflop_actions(o.action_history, stacks, dealer, small, big)
+        raised = {e.player_id for e in pre if isinstance(e.action, RaiseTo)}
+        called = {e.player_id for e in pre if isinstance(e.action, Call)}
+        out = []
+        for p in live_opponents(o):
+            seen, r, v = self.st[p.player_id]
+            if p.player_id in raised:
+                rate = (r + PFR_PRIOR * PRIOR_HANDS) / (seen + PRIOR_HANDS)
+            elif p.player_id in called:
+                rate = (v + VPIP_PRIOR * PRIOR_HANDS) / (seen + PRIOR_HANDS)
+            else:
+                rate = 1.0
+            out.append(min(1.0, max(MIN_WIDTH, rate)))
+        return out
 
     def act(self, o, L):
         self.budget = Budget()
@@ -300,12 +338,14 @@ class RangeChartAgent:
     def equity(self, o):
         """Our share of the pot at showdown against every opponent still in
         the hand, all-in players included (None if out of time)."""
+        ranges = {"widths": self.widths(o)} if RANGE_MODEL else {}
         eq, _ = showdown_equity(
             o.private_cards,
             o.board_cards,
             len(live_opponents(o)),
             f"{o.hand_id}:{o.seat}:{len(o.action_history)}",
             self.budget,
+            **ranges,
         )
         return eq
 

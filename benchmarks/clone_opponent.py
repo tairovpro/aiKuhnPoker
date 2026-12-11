@@ -56,7 +56,9 @@ def evaluate(cards):
     flush = None
     for s in "cdhs":
         if suits.count(s) >= 5:
-            fv = sorted((v for v, t in zip(vals, suits) if t == s), reverse=True)
+            fv = sorted(
+                (v for v, t in zip(vals, suits, strict=True) if t == s), reverse=True
+            )
             mask = 0
             for v in fv:
                 mask |= 1 << v
@@ -211,9 +213,7 @@ class CloneAgent:
         n = len(o.players)
         ctx = {"size": size_class(n), "street": o.street}
         if o.street == "preflop":
-            raises = sum(
-                type(e.action).__name__ == "RaiseTo" for e in o.action_history
-            )
+            raises = sum(type(e.action).__name__ == "RaiseTo" for e in o.action_history)
             ctx.update(
                 k=min(raises, 2),
                 pos=position_class(o.seat, o.dealer_seat, n),

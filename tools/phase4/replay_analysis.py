@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import sys
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
@@ -51,7 +50,8 @@ def parse_hand(h):
     button = h["button_seat"]
     stacks = list(h["starting_stacks"])
     committed, street_bet = [0] * n, [0] * n
-    for seat, amount in zip(blind_seats(n, button), (h["small_blind"], h["big_blind"])):
+    blinds = (h["small_blind"], h["big_blind"])
+    for seat, amount in zip(blind_seats(n, button), blinds, strict=True):
         pay = min(amount, stacks[seat])
         stacks[seat] -= pay
         committed[seat] += pay
@@ -102,11 +102,19 @@ def parse_hand(h):
         elif kind == "hand_finished":
             finished = e
     payouts = h["payouts"]
-    consistent = all(
-        payouts[s] >= -committed[s] and (payouts[s] > 0 or payouts[s] == -committed[s]
-                                         or not folded[s] and payouts[s] == 0)
-        for s in range(n)
-    ) and sum(payouts) == 0
+    consistent = (
+        all(
+            payouts[s] >= -committed[s]
+            and (
+                payouts[s] > 0
+                or payouts[s] == -committed[s]
+                or not folded[s]
+                and payouts[s] == 0
+            )
+            for s in range(n)
+        )
+        and sum(payouts) == 0
+    )
     return {
         "id": h["hand_id"],
         "seed": h.get("seed"),
@@ -170,9 +178,18 @@ def process_file(path_str):
                 {
                     k: h[k]
                     for k in (
-                        "id", "seed", "n", "button", "players", "payouts",
-                        "committed", "folded", "showdown", "consistent",
-                        "stacks0", "blinds",
+                        "id",
+                        "seed",
+                        "n",
+                        "button",
+                        "players",
+                        "payouts",
+                        "committed",
+                        "folded",
+                        "showdown",
+                        "consistent",
+                        "stacks0",
+                        "blinds",
                     )
                 }
                 | {"cards": h["cards"], "board": h["board"]}
@@ -196,8 +213,8 @@ def process_file(path_str):
                         "nopp": d["nopp"],
                         "raises": d["raises"],
                         "frac": raise_fraction(d) if d["typ"] == "raise_to" else None,
-                        "allin": d["typ"] == "raise_to" and d["amount"] == d["stack"] + (
-                            d["current"] - d["to_call"]),
+                        "allin": d["typ"] == "raise_to"
+                        and d["amount"] == d["stack"] + (d["current"] - d["to_call"]),
                         "strength": strength,
                         "keys": co.keys(ctx),
                     }
@@ -231,7 +248,9 @@ def main():
 
     verify, all_hands, all_rows = {}, [], []
     for run in RUNS:
-        report = json.loads((args.data / run / "report.json").read_text(encoding="utf-8"))
+        report = json.loads(
+            (args.data / run / "report.json").read_text(encoding="utf-8")
+        )
         files = sorted((args.data / run / "replays").glob("*.jsonl"))
         with ProcessPoolExecutor(max_workers=args.jobs) as pool:
             parsed = list(pool.map(process_file, map(str, files)))
@@ -249,8 +268,13 @@ def main():
         teams = {}
         for a in report["agents"]:
             t = a["team"]
-            mine = {str(k): {"hands": count[t][k], "chips": chips[t][k]} for k in (2, 6, 9)}
-            off = {k: {"hands": v["hands"], "chips": v["chips"]} for k, v in a["table_sizes"].items()}
+            mine = {
+                str(k): {"hands": count[t][k], "chips": chips[t][k]} for k in (2, 6, 9)
+            }
+            off = {
+                k: {"hands": v["hands"], "chips": v["chips"]}
+                for k, v in a["table_sizes"].items()
+            }
             teams[t] = {
                 "rank": a["rank"],
                 "chips": a["chips"],
@@ -258,7 +282,8 @@ def main():
                 "sizes_official": off,
                 "sizes_from_replays": mine,
                 "match": all(
-                    off[k]["chips"] == mine[k]["chips"] and off[k]["hands"] == mine[k]["hands"]
+                    off[k]["chips"] == mine[k]["chips"]
+                    and off[k]["hands"] == mine[k]["hands"]
                     for k in off
                 ),
                 "faults": [a["timeouts"], a["invalid_actions"], a["crashes"]],
@@ -270,34 +295,55 @@ def main():
             "hands_total": len(hands),
             "hands_per_size_tables": {str(k): v for k, v in sorted(sizes.items())},
             "tables": len(files),
-            "starting_stacks": sorted({tuple(h["stacks0"]).__len__() and h["stacks0"][0] for h in hands}),
+            "starting_stacks": sorted(
+                {tuple(h["stacks0"]).__len__() and h["stacks0"][0] for h in hands}
+            ),
             "blinds": sorted({tuple(h["blinds"]) for h in hands}),
             "inconsistent_hands": sum(not h["consistent"] for h in hands),
             "teams": teams,
             "config": {k: report[k] for k in report if k not in ("agents", "tables")},
         }
-        print(run, "hands", len(hands), "inconsistent", verify[run]["inconsistent_hands"],
-              "all teams match:", all(v["match"] for v in teams.values()), flush=True)
-    (args.out / "verify.json").write_text(json.dumps(verify, indent=1, default=str), encoding="utf-8")
+        print(
+            run,
+            "hands",
+            len(hands),
+            "inconsistent",
+            verify[run]["inconsistent_hands"],
+            "all teams match:",
+            all(v["match"] for v in teams.values()),
+            flush=True,
+        )
+    (args.out / "verify.json").write_text(
+        json.dumps(verify, indent=1, default=str), encoding="utf-8"
+    )
 
     # ---------------- DJMM breakdowns ----------------
     by_hand = {(h["run"], h["id"]): h for h in all_hands}
     dj = {}
     ours = [h for h in all_hands if US in h["players"]]
+
     def seat_of(h):
         return h["players"].index(US)
+
     def grp(keyf):
         acc = defaultdict(lambda: [0, 0])
         for h in ours:
             k = keyf(h)
             acc[k][0] += 1
             acc[k][1] += h["payouts"][seat_of(h)]
-        return {str(k): {"hands": v[0], "chips": v[1], "bb100": round(bb100(v[1], v[0]), 2)}
-                for k, v in sorted(acc.items(), key=lambda kv: str(kv[0]))}
+        return {
+            str(k): {"hands": v[0], "chips": v[1], "bb100": round(bb100(v[1], v[0]), 2)}
+            for k, v in sorted(acc.items(), key=lambda kv: str(kv[0]))
+        }
+
     dj["by_run_size"] = grp(lambda h: (h["run"], h["n"]))
     dj["by_size"] = grp(lambda h: h["n"])
-    dj["by_size_position"] = grp(lambda h: (h["n"], co.position_class(seat_of(h), h["button"], h["n"])))
-    dj["by_size_preflop_bucket"] = grp(lambda h: (h["n"], co.preflop_bucket(h["cards"][seat_of(h)])))
+    dj["by_size_position"] = grp(
+        lambda h: (h["n"], co.position_class(seat_of(h), h["button"], h["n"]))
+    )
+    dj["by_size_preflop_bucket"] = grp(
+        lambda h: (h["n"], co.preflop_bucket(h["cards"][seat_of(h)]))
+    )
 
     our_rows = [r for r in all_rows if r["player"] == US]
     rows_by_hand = defaultdict(list)
@@ -311,16 +357,26 @@ def main():
             st = folds[0]["street"]
             if st == "preflop":
                 vol = h["committed"][seat_of(h)] > (
-                    h["blinds"][1] if co.position_class(seat_of(h), h["button"], h["n"]) == "BB"
-                    else h["blinds"][0] if co.position_class(seat_of(h), h["button"], h["n"]) == "SB" else 0)
+                    h["blinds"][1]
+                    if co.position_class(seat_of(h), h["button"], h["n"]) == "BB"
+                    else h["blinds"][0]
+                    if co.position_class(seat_of(h), h["button"], h["n"]) == "SB"
+                    else 0
+                )
                 return "fold-preflop-invested" if vol else "fold-preflop"
             return f"fold-{st}"
         return "showdown" if h["showdown"] else "won-uncontested"
+
     dj["by_size_end"] = grp(lambda h: (h["n"], end_state(h)))
 
     def flop_opps(h):
-        rs = [r for r in rows_by_hand[(h["run"], h["id"])] if r["player"] == US and r["street"] == "flop"]
+        rs = [
+            r
+            for r in rows_by_hand[(h["run"], h["id"])]
+            if r["player"] == US and r["street"] == "flop"
+        ]
         return min(rs[0]["nopp"], 4) if rs else "no-flop-decision"
+
     dj["by_size_flop_opponents"] = grp(lambda h: (h["n"], flop_opps(h)))
 
     # postflop decisions facing a bet / unopened
@@ -339,29 +395,43 @@ def main():
                 "mean_strength": round(sum(r["strength"] for r in rs) / len(rs), 3),
             }
         return out
+
     post = [r for r in our_rows if r["street"] != "preflop"]
     dj["post_facing_by_size_class"] = rate_table(
         [r for r in post if r["to_call"] > 0],
-        lambda r: (r["n"], co.facing_class(r["to_call"], r["pot"])))
+        lambda r: (r["n"], co.facing_class(r["to_call"], r["pot"])),
+    )
     dj["post_facing_by_size_strength"] = rate_table(
         [r for r in post if r["to_call"] > 0],
-        lambda r: (r["n"], co._bucket(r["strength"], co.POST_EDGES)))
+        lambda r: (r["n"], co._bucket(r["strength"], co.POST_EDGES)),
+    )
     dj["post_unopened_by_size_strength"] = rate_table(
         [r for r in post if r["to_call"] <= 0],
-        lambda r: (r["n"], co._bucket(r["strength"], co.POST_EDGES)))
+        lambda r: (r["n"], co._bucket(r["strength"], co.POST_EDGES)),
+    )
     dj["pre_by_size_k_bucket"] = rate_table(
         [r for r in our_rows if r["street"] == "preflop"],
-        lambda r: (r["n"], min(r["raises"], 2), co.preflop_bucket(by_hand[(r["run"], r["hand"])]["cards"][r["seat"]])))
+        lambda r: (
+            r["n"],
+            min(r["raises"], 2),
+            co.preflop_bucket(by_hand[(r["run"], r["hand"])]["cards"][r["seat"]]),
+        ),
+    )
+
     # pot odds: price vs strength for postflop calls and folds
     def price(r):
         return r["to_call"] / (r["pot"] + r["to_call"])
+
     pod = defaultdict(lambda: [0, 0, 0])
     for r in post:
         if r["to_call"] <= 0:
             continue
         pb = min(int(price(r) * 10), 5)
         pod[(r["n"], pb)][r["act"]] += 1
-    dj["post_price_bucket_actions"] = {str(k): {"fold": v[0], "call": v[1], "raise": v[2]} for k, v in sorted(pod.items())}
+    dj["post_price_bucket_actions"] = {
+        str(k): {"fold": v[0], "call": v[1], "raise": v[2]}
+        for k, v in sorted(pod.items())
+    }
     # chip flow: our payout split among opponents in each hand
     flow = defaultdict(lambda: defaultdict(float))
     for h in ours:
@@ -378,7 +448,9 @@ def main():
             tot = sum(v for _, v in winners) or 1
             for i, v in winners:
                 flow[h["n"]][h["players"][i]] += p * v / tot
-    dj["chip_flow_by_size_opponent"] = {str(k): {t: round(v) for t, v in sorted(d.items())} for k, d in flow.items()}
+    dj["chip_flow_by_size_opponent"] = {
+        str(k): {t: round(v) for t, v in sorted(d.items())} for k, d in flow.items()
+    }
     (args.out / "djmm.json").write_text(json.dumps(dj, indent=1), encoding="utf-8")
 
     # ---------------- opponent tendencies ----------------
@@ -390,7 +462,9 @@ def main():
             sr = [r for r in rs if r["n"] == size]
             pre = [r for r in sr if r["street"] == "preflop"]
             hands_seen = {(r["run"], r["hand"]) for r in sr}
-            vpip_h = {(r["run"], r["hand"]) for r in pre if r["typ"] in ("call", "raise_to")}
+            vpip_h = {
+                (r["run"], r["hand"]) for r in pre if r["typ"] in ("call", "raise_to")
+            }
             pfr_h = {(r["run"], r["hand"]) for r in pre if r["typ"] == "raise_to"}
             postr = [r for r in sr if r["street"] != "preflop"]
             aggr = sum(r["typ"] == "raise_to" for r in postr)
@@ -402,21 +476,37 @@ def main():
                 "vpip": round(len(vpip_h) / max(len(hands_seen), 1), 3),
                 "pfr": round(len(pfr_h) / max(len(hands_seen), 1), 3),
                 "post_af": round(aggr / max(calls, 1), 2),
-                "post_fold_to_bet": round(sum(r["typ"] == "fold" for r in facing) / max(len(facing), 1), 3),
+                "post_fold_to_bet": round(
+                    sum(r["typ"] == "fold" for r in facing) / max(len(facing), 1), 3
+                ),
                 "post_bets": len(bets),
-                "post_bet_weak_share": round(sum(r["strength"] < 0.5 for r in bets) / max(len(bets), 1), 3),
-                "post_bet_median_frac": round(sorted(r["frac"] for r in bets)[len(bets) // 2], 2) if bets else None,
-                "allin_share_of_raises": round(sum(r["allin"] for r in sr if r["typ"] == "raise_to") / max(sum(r["typ"] == "raise_to" for r in sr), 1), 3),
+                "post_bet_weak_share": round(
+                    sum(r["strength"] < 0.5 for r in bets) / max(len(bets), 1), 3
+                ),
+                "post_bet_median_frac": round(
+                    sorted(r["frac"] for r in bets)[len(bets) // 2], 2
+                )
+                if bets
+                else None,
+                "allin_share_of_raises": round(
+                    sum(r["allin"] for r in sr if r["typ"] == "raise_to")
+                    / max(sum(r["typ"] == "raise_to" for r in sr), 1),
+                    3,
+                ),
                 "pre_open_median_frac": None,
             }
         opp[team] = stats
-    (args.out / "opponents.json").write_text(json.dumps(opp, indent=1), encoding="utf-8")
+    (args.out / "opponents.json").write_text(
+        json.dumps(opp, indent=1), encoding="utf-8"
+    )
 
     # ---------------- clone models ----------------
     models = args.out / "models"
     models.mkdir(exist_ok=True)
     aliases = {}
-    for i, team in enumerate(sorted(t for t in {r["player"] for r in all_rows} if t != US)):
+    for i, team in enumerate(
+        sorted(t for t in {r["player"] for r in all_rows} if t != US)
+    ):
         alias = f"C{i + 1}"
         aliases[alias] = team
         tables = defaultdict(lambda: {"c": [0, 0, 0], "fr": []})
@@ -431,9 +521,17 @@ def main():
         out = {}
         for key, cell in tables.items():
             total = sum(cell["c"])
-            out[key] = {"n": total, "p": [round(c / total, 4) for c in cell["c"]], "fr": cell["fr"]}
-        (models / f"{alias}.json").write_text(json.dumps({"alias": alias, "tables": out}), encoding="utf-8")
-    (args.out / "aliases.json").write_text(json.dumps(aliases, indent=1), encoding="utf-8")
+            out[key] = {
+                "n": total,
+                "p": [round(c / total, 4) for c in cell["c"]],
+                "fr": cell["fr"],
+            }
+        (models / f"{alias}.json").write_text(
+            json.dumps({"alias": alias, "tables": out}), encoding="utf-8"
+        )
+    (args.out / "aliases.json").write_text(
+        json.dumps(aliases, indent=1), encoding="utf-8"
+    )
     print("models:", aliases)
 
 

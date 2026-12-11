@@ -19,9 +19,14 @@ def load(folder):
         for line in path.open(encoding="utf-8"):
             h = json.loads(line)
             out[h["hand_id"]] = (
-                tuple(h["players"]), h.get("seed"), tuple(map(tuple, h["private_cards"])),
-                tuple(h["board"]), tuple(h["starting_stacks"]), h["small_blind"],
-                h["big_blind"], h["button_seat"],
+                tuple(h["players"]),
+                h.get("seed"),
+                tuple(map(tuple, h["private_cards"])),
+                tuple(h["board"]),
+                tuple(h["starting_stacks"]),
+                h["small_blind"],
+                h["big_blind"],
+                h["button_seat"],
             )
     return out
 
