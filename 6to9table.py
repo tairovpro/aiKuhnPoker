@@ -186,6 +186,7 @@ MIN_WIDTH = 0.05
 # narrowed: someone raising that often is not raising mainly on hand strength
 # (synthetic bluffers and maniacs raise random hands). None = no cutoff.
 LOOSE_CUTOFF = None
+LOOSE_VPIP = None  # if set, the cutoff for callers (LOOSE_CUTOFF then for raisers)
 # Preflop defence against one raise (Mission 04): A2/H2 fold most hands
 # outside fixed call charts, even strong ones against a loose raiser. With
 # DEFEND_FACTOR > 0 we also call a single raise of at most DEFEND_MAX_BB big
@@ -254,13 +255,16 @@ class RangeChartAgent:
         out = []
         for p in live_opponents(o):
             seen, r, v = self.st[p.player_id]
+            cutoff = LOOSE_CUTOFF
             if p.player_id in raised:
                 rate = (r + PFR_PRIOR * PRIOR_HANDS) / (seen + PRIOR_HANDS)
             elif p.player_id in called:
                 rate = (v + VPIP_PRIOR * PRIOR_HANDS) / (seen + PRIOR_HANDS)
+                if LOOSE_VPIP is not None:
+                    cutoff = LOOSE_VPIP
             else:
                 rate = 1.0
-            if LOOSE_CUTOFF is not None and rate >= LOOSE_CUTOFF:
+            if cutoff is not None and rate >= cutoff:
                 rate = 1.0
             out.append(min(1.0, max(MIN_WIDTH, rate)))
         return out

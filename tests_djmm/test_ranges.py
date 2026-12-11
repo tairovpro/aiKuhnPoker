@@ -179,3 +179,21 @@ def test_loose_cutoff_keeps_frequent_raisers_random(loaded, monkeypatch):
     monkeypatch.setattr(ring_mod, "LOOSE_CUTOFF", 0.5)
     widths = dict(zip(["p1", "p2", "p3"], ring.widths(o), strict=True))
     assert widths["p2"] == 1.0 and widths["p1"] == narrowed["p1"]
+
+
+def test_separate_cutoff_for_callers(loaded, monkeypatch):
+    _, ring_mod, _, team = modules(loaded)
+    ring = team.ring
+    players = [f"p{i}" for i in range(6)]
+    hand = HoldemHand(players, seed=31, hand_id="loose-callers")
+    ring.new_hand(hand.observe(5))
+    play(hand, RaiseTo(6), Call(), Fold(), Call(), Fold(), Call())
+    play(hand, Check(), Check(), Check())
+    o, _ = decision(hand)
+    ring.st["p2"] = [40, 20, 22]  # raiser: PFR about 0.4
+    ring.st["p3"] = [40, 2, 22]  # caller: VPIP about 0.5
+    monkeypatch.setattr(ring_mod, "LOOSE_CUTOFF", 0.35)
+    monkeypatch.setattr(ring_mod, "LOOSE_VPIP", 0.7)
+    widths = dict(zip(["p1", "p2", "p3"], ring.widths(o), strict=True))
+    assert widths["p2"] == 1.0  # frequent raiser: random
+    assert widths["p3"] < 0.6  # caller below 0.7 VPIP: still narrowed
