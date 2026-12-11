@@ -182,6 +182,10 @@ VPIP_PRIOR = 0.40
 PFR_PRIOR = 0.17
 PRIOR_HANDS = 20
 MIN_WIDTH = 0.05
+# A player whose smoothed raise (or entry) rate reaches LOOSE_CUTOFF is not
+# narrowed: someone raising that often is not raising mainly on hand strength
+# (synthetic bluffers and maniacs raise random hands). None = no cutoff.
+LOOSE_CUTOFF = None
 # Preflop defence against one raise (Mission 04): A2/H2 fold most hands
 # outside fixed call charts, even strong ones against a loose raiser. With
 # DEFEND_FACTOR > 0 we also call a single raise of at most DEFEND_MAX_BB big
@@ -255,6 +259,8 @@ class RangeChartAgent:
             elif p.player_id in called:
                 rate = (v + VPIP_PRIOR * PRIOR_HANDS) / (seen + PRIOR_HANDS)
             else:
+                rate = 1.0
+            if LOOSE_CUTOFF is not None and rate >= LOOSE_CUTOFF:
                 rate = 1.0
             out.append(min(1.0, max(MIN_WIDTH, rate)))
         return out

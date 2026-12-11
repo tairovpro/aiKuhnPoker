@@ -162,3 +162,20 @@ def test_facing_only_keeps_uniform_equity_for_bets(loaded, monkeypatch):
     assert o.amount_to_call > 0
     ring.post(o, legal)
     assert calls[0] is None and calls[1] is not None
+
+
+def test_loose_cutoff_keeps_frequent_raisers_random(loaded, monkeypatch):
+    _, ring_mod, _, team = modules(loaded)
+    ring = team.ring
+    players = [f"p{i}" for i in range(6)]
+    hand = HoldemHand(players, seed=31, hand_id="loose")
+    ring.new_hand(hand.observe(5))
+    play(hand, RaiseTo(6), Call(), Fold(), Call(), Fold(), Call())
+    play(hand, Check(), Check(), Check())
+    o, _ = decision(hand)
+    ring.st["p2"] = [40, 30, 32]  # p2 raised 30 of 40 hands
+    narrowed = dict(zip(["p1", "p2", "p3"], ring.widths(o), strict=True))
+    assert narrowed["p2"] < 0.7
+    monkeypatch.setattr(ring_mod, "LOOSE_CUTOFF", 0.5)
+    widths = dict(zip(["p1", "p2", "p3"], ring.widths(o), strict=True))
+    assert widths["p2"] == 1.0 and widths["p1"] == narrowed["p1"]

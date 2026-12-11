@@ -113,3 +113,31 @@ is where the class-field gain came from (calls turned into folds). X9 itself
 is dropped; X9f-based configurations (with BET_EQ 0.50 and/or BET_SIZE 0.8)
 go to robustness on the value and stations fields first, the fields where the
 risks lie.
+
+## P4-D8 Candidate P4-001 (04:38)
+
+`524356a`: RANGE_MODEL and RANGE_FACING_ONLY on, BET_EQ 0.50, BET_SIZE 0.8
+(screening configuration X9feb8: +54.06 ± 4.52 bb/100 against H2 on the
+class field, +121.18 ± 17.53 on the value field; X9fb8, its 0.6-threshold
+sibling, was −3.02 ± 4.26 on the bluffers field). metadata.json version
+0.4.0. The clean build (`tools/build_submission.py`, now exporting the
+committed bytes, `eb6d7ad`) passed the official validator: ruff, the
+template's 3 tests and the arena contract (`.work/validation/P4-001`).
+Confirmation on fresh seeds started at 04:39.
+
+## P4-D9 The bet-size evidence needs a finer opponent model (04:41)
+
+X9fb10 (bets of 1.0 pot) beat X9fb8 (0.8) by +11.27 ± 1.43 on the class
+field, and 0.8 beat 0.6 by about +22. The v1 opponent models cannot tell
+these sizes apart. They band a bet by amount-to-call / pot with edges 0.35
+and 0.75, which puts 0.6-, 0.8- and 1.0-pot bets in the same band. The
+synthetic profiles are also largely insensitive to size. The real class
+players were sensitive: with weak hands they folded 47% to bets of 0.45–0.7
+pot, 52% at 0.7–0.9, 61% at 0.9–1.3 and 78% above 1.3. With strong hands the
+rates were 7.5%, 12%, 17.5% and 25%.
+
+So the size results so far overstate the gain from bigger bets. Class field
+v2 (`6ac5e7c`; models with five bands on the bet as a fraction of the pot
+before it) is used to re-test bet size: H2, P4-001 and P4-001 with bets of
+0.6 and 1.0 on the same seeds. 1.0 is not adopted on v1 evidence. If v2 does
+not support 0.8 over 0.6, the shortlist will carry a 0.6 version.
