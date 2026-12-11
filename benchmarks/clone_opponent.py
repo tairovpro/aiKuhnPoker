@@ -36,6 +36,9 @@ DECK = tuple(r + s for r in RANKS for s in "cdhs")
 PRE_EDGES = (0.05, 0.15, 0.30, 0.50, 0.75)  # preflop percentile (0 = best)
 POST_EDGES = (0.30, 0.50, 0.65, 0.80, 0.90)  # equity against one random hand
 SIZE_EDGES = (0.35, 0.75)  # to_call / pot: small, medium, large
+# Models built with --size-mode fraction (class field v2) store their own
+# edges on the bet faced as a fraction of the pot before it, which separates
+# 0.6-, 0.8- and 1.0-pot bets (v1 put all three in one band).
 EQUITY_SAMPLES = 64
 MIN_COUNT = 12
 
@@ -196,11 +199,15 @@ def keys(ctx):
     ]
 
 
-def facing_class(to_call, pot):
-    """0 = nothing to call; 1/2/3 = small/medium/large bet relative to the pot."""
+def facing_class(to_call, pot, mode="share", edges=SIZE_EDGES):
+    """0 = nothing to call; 1.. = bands of the bet faced. ``share`` (v1): the
+    amount to call over the pot including it; ``fraction`` (v2): the amount to
+    call over the pot before it."""
     if to_call <= 0:
         return 0
-    return 1 + _bucket(to_call / max(pot, 1), SIZE_EDGES)
+    if mode == "fraction":
+        return 1 + _bucket(to_call / max(pot - to_call, 1), edges)
+    return 1 + _bucket(to_call / max(pot, 1), edges)
 
 
 class CloneAgent:
@@ -222,7 +229,12 @@ class CloneAgent:
         else:
             opp = sum(1 for p in o.players if p.seat != o.seat and not p.folded)
             ctx.update(
-                face=facing_class(o.amount_to_call, o.pot),
+                face=facing_class(
+                    o.amount_to_call,
+                    o.pot,
+                    self.model.get("size_mode", "share"),
+                    tuple(self.model.get("size_edges", SIZE_EDGES)),
+                ),
                 nopp=min(opp, 2),
                 sb=postflop_bucket(o.private_cards, o.board_cards),
             )

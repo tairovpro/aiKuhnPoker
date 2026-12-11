@@ -34,6 +34,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks"))
 import clone_opponent as co  # noqa: E402
 
 RUNS = ("InitialRunFull1", "InitialRunFull2", "InitialRunFull3")
+# facing-bet bands for the models: ("share", co.SIZE_EDGES) = class field v1;
+# set from --size-mode/--size-edges and passed to worker processes.
+SIZE_SETTING = ("share", co.SIZE_EDGES)
 US = "DJMM"
 ACT = {"fold": 0, "check": 1, "call": 1, "raise_to": 2}
 
@@ -149,7 +152,7 @@ def features(hand, d):
     else:
         strength = co.equity_vs_random(hole, d["board"])
         ctx.update(
-            face=co.facing_class(d["to_call"], d["pot"]),
+            face=co.facing_class(d["to_call"], d["pot"], *SIZE_SETTING),
             nopp=min(d["nopp"], 2),
             sb=co._bucket(strength, co.POST_EDGES),
         )
@@ -166,8 +169,11 @@ def raise_fraction(d):
     return (d["amount"] - d["current"]) / max(d["pot"] + d["to_call"], 1)
 
 
-def process_file(path_str):
+def process_file(path_str, size_setting=None):
     """Parse one replay file; return compact per-decision and per-hand rows."""
+    global SIZE_SETTING
+    if size_setting is not None:
+        SIZE_SETTING = size_setting
     path = Path(path_str)
     table = path.stem
     hands, rows = [], []
@@ -243,7 +249,15 @@ def main():
     ap.add_argument("--data", type=Path, required=True)
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument("--jobs", type=int, default=8)
+    ap.add_argument("--size-mode", choices=("share", "fraction"), default="share")
+    ap.add_argument("--size-edges", default=None, help="comma-separated band edges")
     args = ap.parse_args()
+    edges = (
+        tuple(float(x) for x in args.size_edges.split(","))
+        if args.size_edges
+        else co.SIZE_EDGES
+    )
+    setting = (args.size_mode, edges)
     args.out.mkdir(parents=True, exist_ok=True)
 
     verify, all_hands, all_rows = {}, [], []
@@ -253,7 +267,9 @@ def main():
         )
         files = sorted((args.data / run / "replays").glob("*.jsonl"))
         with ProcessPoolExecutor(max_workers=args.jobs) as pool:
-            parsed = list(pool.map(process_file, map(str, files)))
+            parsed = list(
+                pool.map(process_file, map(str, files), [setting] * len(files))
+            )
         hands = [dict(h, run=run, table=t) for t, hs, _ in parsed for h in hs]
         rows = [dict(r, run=run) for _, _, rs in parsed for r in rs]
         all_hands += hands
@@ -526,9 +542,10 @@ def main():
                 "p": [round(c / total, 4) for c in cell["c"]],
                 "fr": cell["fr"],
             }
-        (models / f"{alias}.json").write_text(
-            json.dumps({"alias": alias, "tables": out}), encoding="utf-8"
-        )
+        model = {"alias": alias, "tables": out}
+        if args.size_mode != "share" or args.size_edges:
+            model["size_mode"], model["size_edges"] = args.size_mode, list(edges)
+        (models / f"{alias}.json").write_text(json.dumps(model), encoding="utf-8")
     (args.out / "aliases.json").write_text(
         json.dumps(aliases, indent=1), encoding="utf-8"
     )
