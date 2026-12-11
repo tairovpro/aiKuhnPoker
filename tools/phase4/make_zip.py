@@ -45,7 +45,8 @@ def main() -> int:
     assert got == expected, (got, expected)
     digest = hashlib.sha256(args.out.read_bytes()).hexdigest()
     print(
-        f"{digest}  {args.out.name}  ({len(expected)} files: {', '.join(sorted(expected))})"
+        f"{digest}  {args.out.name}  ({len(expected)} files: "
+        f"{', '.join(sorted(expected))})"
     )
     print(lines[0])
     return 0
