@@ -56,6 +56,7 @@ OUR_DIRNAME = "djmm"
 FIELD_SUBDIR = Path("examples") / "holdem_random_tournament"
 STREETS = ("preflop", "flop", "turn", "river")
 SYNTHETIC_SOURCE = Path(__file__).with_name("synthetic_opponents.py")
+CLONE_SOURCE = Path(__file__).with_name("clone_opponent.py")
 SYNTHETIC_PROFILES = ("station", "bluffer", "tag", "maniac", "nit")
 # Nine opponents each. "rNN" is the arena's random agent random_NN_*;
 # "profile:count" adds that many synthetic opponents of one profile.
@@ -102,12 +103,41 @@ def stage_revision(repo: Path, rev: str, destination: Path) -> str:
     return commit
 
 
+def stage_clones(spec_path: Path, field_root: Path) -> list[str]:
+    """Stage replay-calibrated opponents (benchmarks/clone_opponent.py).
+
+    ``spec_path`` is a JSON list of {"folder", "team", "model"}; "model" is a
+    model file written by tools/phase4/replay_analysis.py (relative paths are
+    read from the spec's directory). Folder and team names let a field repeat
+    an official tournament's seating order exactly."""
+    source = CLONE_SOURCE.read_text(encoding="utf-8")
+    folders = []
+    for entry in json.loads(spec_path.read_text(encoding="utf-8")):
+        model = json.loads((spec_path.parent / entry["model"]).read_text(encoding="utf-8"))
+        folder = field_root / entry["folder"]
+        folder.mkdir()
+        (folder / "agent.py").write_text(
+            source + "\nMODEL = " + json.dumps(model) + "\n", encoding="utf-8"
+        )
+        metadata = {
+            "team": entry["team"],
+            "agent_name": f"clone {model.get('alias', '')}",
+            "game": "holdem",
+            "version": "1",
+        }
+        (folder / "metadata.json").write_text(json.dumps(metadata), encoding="utf-8")
+        folders.append(entry["folder"])
+    return folders
+
+
 def stage_lineup(arena_root: Path, spec: str, field_root: Path) -> list[str]:
     """Copy the opponents named by ``spec`` into ``field_root``; return folders."""
     randoms = sorted(p for p in (arena_root / FIELD_SUBDIR).iterdir() if p.is_dir())
     source = SYNTHETIC_SOURCE.read_text(encoding="utf-8")
     folders, counts = [], {}
     for token in (t.strip() for t in spec.split(",") if t.strip()):
+        if token == "none":
+            continue
         if token[0] == "r" and token[1:].isdigit():
             match = [p for p in randoms if p.name.startswith(f"random_{token[1:]}_")]
             if len(match) != 1:
@@ -277,7 +307,7 @@ def run_seed(job: dict) -> dict:
     for path in paths:
         loaded = load_submission(path)
         team = loaded.metadata["team"].strip()
-        if path.name == OUR_DIRNAME:
+        if path.name == job.get("our_dirname", OUR_DIRNAME):
             our_team = team
 
             def factory(path=path):  # type: ignore[no-untyped-def]
@@ -640,6 +670,16 @@ def main(argv: list[str] | None = None) -> int:
         help="a name from LINEUPS or a spec such as 'r01,station:2,bluffer:6'",
     )
     parser.add_argument(
+        "--clone-spec",
+        type=Path,
+        help="JSON list of replay-calibrated opponents to add (see stage_clones)",
+    )
+    parser.add_argument(
+        "--our-dirname",
+        default=OUR_DIRNAME,
+        help="folder name of our agent in the field (sets the seating order)",
+    )
+    parser.add_argument(
         "--set",
         dest="overrides",
         action="append",
@@ -664,8 +704,10 @@ def main(argv: list[str] | None = None) -> int:
         shutil.rmtree(field_root)
     field_root.mkdir(parents=True)
     stage_lineup(arena_root, lineup_spec, field_root)
-    agent_commit = stage_revision(repo, args.rev, field_root / OUR_DIRNAME)
-    overrides = apply_overrides(field_root / OUR_DIRNAME, args.overrides)
+    if args.clone_spec:
+        stage_clones(args.clone_spec.resolve(), field_root)
+    agent_commit = stage_revision(repo, args.rev, field_root / args.our_dirname)
+    overrides = apply_overrides(field_root / args.our_dirname, args.overrides)
 
     lock = arena_root / "uv.lock"
     env = {
@@ -684,6 +726,7 @@ def main(argv: list[str] | None = None) -> int:
         "timeout_ms": f"{args.timeout_ms:g}",
         "jobs": str(args.jobs),
         "lineup": args.lineup,
+        "clone_spec": args.clone_spec.name if args.clone_spec else "",
         "lineup_spec": lineup_spec,
         "overrides": " ".join(overrides),
         "command": "python benchmarks/run_field_benchmark.py "
@@ -703,6 +746,7 @@ def main(argv: list[str] | None = None) -> int:
             "sizes": args.sizes,
             "timeout_ms": args.timeout_ms,
             "keep_replays": args.keep_replays,
+            "our_dirname": args.our_dirname,
         }
         for seed in args.seeds
     ]

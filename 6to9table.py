@@ -157,6 +157,15 @@ CALL_MARGIN = 0.03  # equity above the price required to call (A2: 0.03)
 # call on its exact showdown EV over the chips we can win; otherwise keep the
 # margin rule. False reproduces E1 (margin rule everywhere).
 TERMINAL_EV = True
+# Sizes (fractions of the pot) and the all-in cutoff: H2's values, as constants
+# so that experiments can vary each one alone (Mission 04).
+BET_SIZE = 0.6  # bet = BET_SIZE * pot when nobody has bet
+RAISE_SIZE = 0.75  # raise to current bet + RAISE_SIZE * (pot + amount to call)
+JAM_AT = 0.6  # move all-in when the target commits this share of our stack
+# Extra equity demanded to call a bet, scaled by the bet's size relative to the
+# pot before it (capped at one pot): opponents' betting ranges are stronger
+# than the uniform-random ranges the equity assumes. 0 = H2.
+FACE_PREMIUM = 0.0
 
 
 class RangeChartAgent:
@@ -307,11 +316,13 @@ class RangeChartAgent:
         to, st = o.amount_to_call, o.players[o.seat].stack
         if not to:
             return (
-                rz(o, L, o.current_bet + 0.6 * o.pot, st, 0.6) if eq >= BET_EQ else None
+                rz(o, L, o.current_bet + BET_SIZE * o.pot, st, JAM_AT)
+                if eq >= BET_EQ
+                else None
             ) or pick(L, Check, Fold)
         raised = self.raises.get(o.street, 0)
         if eq >= RAISE_EQ and (RAISE_CAP is None or raised < RAISE_CAP):
-            r = rz(o, L, o.current_bet + 0.75 * (o.pot + to), st, 0.6)
+            r = rz(o, L, o.current_bet + RAISE_SIZE * (o.pot + to), st, JAM_AT)
             if r:
                 self.raises[o.street] = raised + 1
                 return r
@@ -319,6 +330,9 @@ class RangeChartAgent:
 
     def call_or_fold(self, o, L, eq):
         c = classify_call(o)
+        if FACE_PREMIUM:
+            before = max(o.pot - o.amount_to_call, 1)  # pot before the bet faced
+            eq -= FACE_PREMIUM * min(1.0, o.amount_to_call / before)
         gain = call_ev(eq, c.eligible_pot, c.cost)  # chips if it went to showdown
         if TERMINAL_EV and c.terminal:
             ok = gain > 0
