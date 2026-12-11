@@ -61,7 +61,11 @@ def main() -> int:
             continue
         cand = load(cand_dir)
         seeds = sorted(set(ref) & set(cand))
-        row = {"candidate": cand_dir.name, "reference": args.ref.name, "seeds": len(seeds)}
+        row = {
+            "candidate": cand_dir.name,
+            "reference": args.ref.name,
+            "seeds": len(seeds),
+        }
         for key in ("all", "2", "6", "9"):
             d = [cand[s][key] - ref[s][key] for s in seeds]
             m, se, z = stats(d)
@@ -75,7 +79,8 @@ def main() -> int:
             f"{row['candidate']:<22} n={row['seeds']:>2} all {row['d_all']:+7.2f} ± "
             f"{row['se_all']:5.2f} (z {row['z_all']:+5.2f}) | 2 {row['d_2']:+7.2f} | "
             f"6 {row['d_6']:+7.2f} ± {row['se_6']:5.2f} | 9 {row['d_9']:+7.2f} ± "
-            f"{row['se_9']:5.2f} | level {row['cand_all']:+7.2f} vs {row['ref_all']:+7.2f}"
+            f"{row['se_9']:5.2f} | level {row['cand_all']:+7.2f} vs "
+            f"{row['ref_all']:+7.2f}"
             f" | faults {row['faults']} p99 {row['p99_ms']:.1f} max {row['max_ms']:.1f}"
         )
     if args.csv and rows:
@@ -84,7 +89,12 @@ def main() -> int:
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()
             for row in rows:
-                w.writerow({k: round(v, 3) if isinstance(v, float) else v for k, v in row.items()})
+                w.writerow(
+                    {
+                        k: round(v, 3) if isinstance(v, float) else v
+                        for k, v in row.items()
+                    }
+                )
     return 0
 
 
