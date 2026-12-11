@@ -173,11 +173,11 @@ FACE_PREMIUM = 0.0
 # player's own observed rates at this table, smoothed toward the priors with
 # PRIOR_HANDS hands of weight. A player who put in no voluntary chips preflop
 # (the big blind checking) keeps a uniformly random hand. False = H2.
-RANGE_MODEL = True  # H2: False
+RANGE_MODEL = False  # P4-003: betting change only (H2: False)
 # With RANGE_FACING_ONLY the narrowed ranges are used only when we face a bet
 # (call, fold or raise); with nobody betting, equity stays against uniformly
 # random hands, so value bets are judged as in H2.
-RANGE_FACING_ONLY = True  # H2: False
+RANGE_FACING_ONLY = False  # unused with RANGE_MODEL off
 VPIP_PRIOR = 0.40
 PFR_PRIOR = 0.17
 PRIOR_HANDS = 20
