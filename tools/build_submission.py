@@ -76,7 +76,18 @@ def main() -> int:
     ).stdout
     wanted = runtime_files(agent_source)
     archive = subprocess.run(
-        ["git", "-C", str(repo), "archive", "--format=tar", commit, "--", *wanted],
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "core.autocrlf=false",
+            "archive",
+            "--format=tar",
+            commit,
+            "--",
+            *wanted,
+        ],
         capture_output=True,
         check=False,
     )
@@ -88,7 +99,17 @@ def main() -> int:
             text=True,
         ).stdout.split()
         archive = subprocess.run(
-            ["git", "-C", str(repo), "archive", "--format=tar", commit, "--"]
+            [
+                "git",
+                "-C",
+                str(repo),
+                "-c",
+                "core.autocrlf=false",
+                "archive",
+                "--format=tar",
+                commit,
+                "--",
+            ]
             + [name for name in wanted if name in present],
             capture_output=True,
             check=True,

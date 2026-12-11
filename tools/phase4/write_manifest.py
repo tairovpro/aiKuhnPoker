@@ -54,7 +54,9 @@ def main() -> int:
         cand["runtime_files"] = runtime(full)
     spec["written"] = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
     tmp = out.with_name(out.name + ".tmp")
-    tmp.write_text(json.dumps(spec, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.write_text(
+        json.dumps(spec, indent=1, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
     os.replace(tmp, out)
     print(f"wrote {out} ({len(spec['candidates'])} candidates)")
     return 0
