@@ -135,3 +135,30 @@ def test_raise_defence_switch(loaded, monkeypatch):
     assert isinstance(ring.pre(o, legal), Call)
     monkeypatch.setattr(ring_mod, "DEFEND_MAX_BB", 2.5)  # a 3bb raise is too big
     assert isinstance(ring.pre(o, legal), Fold)
+
+
+def test_facing_only_keeps_uniform_equity_for_bets(loaded, monkeypatch):
+    _, ring_mod, _, team = modules(loaded)
+    ring = team.ring
+    calls = []
+
+    def spy(*args, **kwargs):
+        calls.append(kwargs.get("widths"))
+        return 0.5, 0
+
+    monkeypatch.setattr(ring_mod, "showdown_equity", spy)
+    monkeypatch.setattr(ring_mod, "RANGE_MODEL", True)
+    monkeypatch.setattr(ring_mod, "RANGE_FACING_ONLY", True)
+    players = [f"p{i}" for i in range(6)]
+    hand = HoldemHand(players, seed=31, hand_id="facing-only")
+    ring.new_hand(hand.observe(5))
+    play(hand, RaiseTo(6), Call(), Fold(), Call(), Fold(), Call())
+    play(hand, Check(), Check(), Check())
+    o, legal = decision(hand)  # nobody has bet: uniform equity
+    ring.post(o, legal)
+    play(hand, Check())
+    play(hand, RaiseTo(10), Fold(), Fold())  # turn: p1 bets, p2 and p3 fold
+    o, legal = decision(hand)  # we face a bet: narrowed ranges
+    assert o.amount_to_call > 0
+    ring.post(o, legal)
+    assert calls[0] is None and calls[1] is not None

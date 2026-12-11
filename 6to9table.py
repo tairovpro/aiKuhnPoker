@@ -174,6 +174,10 @@ FACE_PREMIUM = 0.0
 # PRIOR_HANDS hands of weight. A player who put in no voluntary chips preflop
 # (the big blind checking) keeps a uniformly random hand. False = H2.
 RANGE_MODEL = False
+# With RANGE_FACING_ONLY the narrowed ranges are used only when we face a bet
+# (call, fold or raise); with nobody betting, equity stays against uniformly
+# random hands, so value bets are judged as in H2.
+RANGE_FACING_ONLY = False
 VPIP_PRIOR = 0.40
 PFR_PRIOR = 0.17
 PRIOR_HANDS = 20
@@ -354,7 +358,8 @@ class RangeChartAgent:
     def equity(self, o):
         """Our share of the pot at showdown against every opponent still in
         the hand, all-in players included (None if out of time)."""
-        ranges = {"widths": self.widths(o)} if RANGE_MODEL else {}
+        ranged = RANGE_MODEL and (o.amount_to_call > 0 or not RANGE_FACING_ONLY)
+        ranges = {"widths": self.widths(o)} if ranged else {}
         eq, _ = showdown_equity(
             o.private_cards,
             o.board_cards,
