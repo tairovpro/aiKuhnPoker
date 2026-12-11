@@ -12,6 +12,18 @@ def modules(loaded):
     return module._MODULES["multiway"], module._MODULES["6to9table"], module, team
 
 
+def mechanism(monkeypatch, ring_mod):
+    """Pin the range parameters these mechanism tests were written for
+    (P4-001: priors 0.40 / 0.17, no loose cutoffs), whatever the defaults."""
+    for name, value in (
+        ("VPIP_PRIOR", 0.40),
+        ("PFR_PRIOR", 0.17),
+        ("LOOSE_CUTOFF", None),
+        ("LOOSE_VPIP", None),
+    ):
+        monkeypatch.setattr(ring_mod, name, value)
+
+
 class Budget:  # never expires
     fired = False
 
@@ -61,8 +73,9 @@ def test_river_against_a_range_is_exact(loaded):
     assert n == len(hands) and abs(eq - expect) < 1e-12
 
 
-def test_widths_follow_each_players_preflop_action(loaded):
+def test_widths_follow_each_players_preflop_action(loaded, monkeypatch):
     _, ring_mod, _, team = modules(loaded)
+    mechanism(monkeypatch, ring_mod)
     ring = team.ring
     players = [f"p{i}" for i in range(6)]  # p5 is the button, p0 SB, p1 BB
     hand = HoldemHand(players, seed=31, hand_id="widths")
@@ -78,8 +91,9 @@ def test_widths_follow_each_players_preflop_action(loaded):
     assert widths == {"p1": vpip, "p2": pfr, "p3": vpip}
 
 
-def test_a_big_blind_check_keeps_a_random_hand(loaded):
-    _, _, _, team = modules(loaded)
+def test_a_big_blind_check_keeps_a_random_hand(loaded, monkeypatch):
+    _, ring_mod, _, team = modules(loaded)
+    mechanism(monkeypatch, ring_mod)
     ring = team.ring
     players = [f"p{i}" for i in range(6)]
     hand = HoldemHand(players, seed=32, hand_id="bb-check")
@@ -166,6 +180,7 @@ def test_facing_only_keeps_uniform_equity_for_bets(loaded, monkeypatch):
 
 def test_loose_cutoff_keeps_frequent_raisers_random(loaded, monkeypatch):
     _, ring_mod, _, team = modules(loaded)
+    mechanism(monkeypatch, ring_mod)
     ring = team.ring
     players = [f"p{i}" for i in range(6)]
     hand = HoldemHand(players, seed=31, hand_id="loose")
@@ -183,6 +198,7 @@ def test_loose_cutoff_keeps_frequent_raisers_random(loaded, monkeypatch):
 
 def test_separate_cutoff_for_callers(loaded, monkeypatch):
     _, ring_mod, _, team = modules(loaded)
+    mechanism(monkeypatch, ring_mod)
     ring = team.ring
     players = [f"p{i}" for i in range(6)]
     hand = HoldemHand(players, seed=31, hand_id="loose-callers")
@@ -197,3 +213,23 @@ def test_separate_cutoff_for_callers(loaded, monkeypatch):
     widths = dict(zip(["p1", "p2", "p3"], ring.widths(o), strict=True))
     assert widths["p2"] == 1.0  # frequent raiser: random
     assert widths["p3"] < 0.6  # caller below 0.7 VPIP: still narrowed
+
+
+def test_default_ranges_start_near_random(loaded):
+    """P4-002 defaults: with no history a preflop caller keeps a random hand
+    (VPIP prior 0.70 reaches the 0.70 caller cutoff) and a raiser is narrowed
+    to the PFR prior 0.30 (below the 0.35 raiser cutoff); a caller observed
+    to be tight is narrowed."""
+    _, ring_mod, _, team = modules(loaded)
+    ring = team.ring
+    players = [f"p{i}" for i in range(6)]
+    hand = HoldemHand(players, seed=31, hand_id="defaults")
+    ring.new_hand(hand.observe(5))
+    play(hand, RaiseTo(6), Call(), Fold(), Call(), Fold(), Call())
+    play(hand, Check(), Check(), Check())
+    o, _ = decision(hand)
+    widths = dict(zip(["p1", "p2", "p3"], ring.widths(o), strict=True))
+    assert widths == {"p1": 1.0, "p2": ring_mod.PFR_PRIOR, "p3": 1.0}
+    ring.st["p3"] = [60, 3, 12]  # entered 12 of 60 hands
+    widths = dict(zip(["p1", "p2", "p3"], ring.widths(o), strict=True))
+    assert widths["p3"] == (12 + 0.70 * 20) / (60 + 20)

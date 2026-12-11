@@ -178,15 +178,15 @@ RANGE_MODEL = True  # H2: False
 # (call, fold or raise); with nobody betting, equity stays against uniformly
 # random hands, so value bets are judged as in H2.
 RANGE_FACING_ONLY = True  # H2: False
-VPIP_PRIOR = 0.40
-PFR_PRIOR = 0.17
+VPIP_PRIOR = 0.70  # P4-001: 0.40 (start near random; narrow on evidence)
+PFR_PRIOR = 0.30  # P4-001: 0.17
 PRIOR_HANDS = 20
 MIN_WIDTH = 0.05
 # A player whose smoothed raise (or entry) rate reaches LOOSE_CUTOFF is not
 # narrowed: someone raising that often is not raising mainly on hand strength
 # (synthetic bluffers and maniacs raise random hands). None = no cutoff.
-LOOSE_CUTOFF = None
-LOOSE_VPIP = None  # if set, the cutoff for callers (LOOSE_CUTOFF then for raisers)
+LOOSE_CUTOFF = 0.35  # P4-001: None
+LOOSE_VPIP = 0.70  # cutoff for callers (LOOSE_CUTOFF then for raisers); P4-001: None
 # Preflop defence against one raise (Mission 04): A2/H2 fold most hands
 # outside fixed call charts, even strong ones against a loose raiser. With
 # DEFEND_FACTOR > 0 we also call a single raise of at most DEFEND_MAX_BB big

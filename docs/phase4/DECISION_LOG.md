@@ -141,3 +141,26 @@ v2 (`6ac5e7c`; models with five bands on the bet as a fraction of the pot
 before it) is used to re-test bet size: H2, P4-001 and P4-001 with bets of
 0.6 and 1.0 on the same seeds. 1.0 is not adopted on v1 evidence. If v2 does
 not support 0.8 over 0.6, the shortlist will carry a 0.6 version.
+
+## P4-D10 P4-001 is not accepted as is: synthetic-field weakness (05:00)
+
+P4-001 failed robustness rule 2 on the synthetic field at the screening
+seeds (−23.25 ± 3.86 against H2, 9 seats −65.74). Its confirmation runs had
+already been started before that result arrived (a deviation from the
+planned order, recorded in EXPERIMENT_LOG §4). On fresh seeds it was
+−9.33 ± 10.73, which does not cancel the screening evidence.
+
+Cause (EXPERIMENT_LOG §5): flop folds against random-hand raisers (synthetic
+maniacs and bluffers) in multiway pots with stations; their ranges were
+overstated. The betting part of P4-001 (BET_EQ 0.50, BET_SIZE 0.8 without
+ranges) gained there (+9.13 ± 3.80). A cutoff that keeps players at or
+above a 0.35 rate random removed the loss but cost about 12 bb/100 on the
+class field, because it also stopped narrowing the class's loose callers.
+
+Next: separate cutoffs for raisers (PFR 0.35; no class ring player raises
+that often, the most aggressive raised 21–23%) and callers (VPIP 0.70),
+`e58c875`. This is a general rule about how frequent raising must be before
+it stops being strength-based. It is not tuned to an opponent identity. If
+it passes the synthetic and bluffers fields and keeps most of the class gain,
+it becomes P4-002; otherwise the betting-only change is the fallback
+candidate.

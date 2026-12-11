@@ -138,3 +138,60 @@ simple premium is as good as the range model on this field).
 
 X9 (ranges in every decision) is therefore not a candidate (P4-D7). The
 facing-only variants are tested on the value and stations fields first.
+
+### 3.1 Facing-only variants (04:30–04:47)
+
+| Configuration (vs H2, seeds 4001–4004) | value | bluffers | mixed | synthetic | random | stations |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| X9f (ranges facing only) | +7.86 ± 2.82 | | | −30.51 ± 5.08 | | |
+| X9fe50 (+ BET_EQ 0.50) | +32.44 ± 11.69 | | | | | |
+| X9fb8 (+ BET_SIZE 0.8) | +90.98 ± 4.91 | −3.02 ± 4.26 | −12.60 ± 18.51 | **−25.28 ± 4.04** | −2.89 ± 9.59 | |
+| X9feb8 = P4-001 | +121.18 ± 17.53 | | | **−23.25 ± 3.86** | | |
+| X2b (H2 + BET_SIZE 0.8) | +82.53 ± 6.09 | | | | | |
+| X6b (FACE_PREMIUM 0.15) | +15.45 ± 6.71 | | | | | |
+
+Class field (reference H2, seeds 4001–4010): X9fb8 +48.33 ± 3.70; X9feb8
++54.06 ± 4.52; X2b +25.92 ± 2.28; X9fb10 +59.60 ± 4.51 (bet 1.0 pot; P4-D9);
+X6bb8 (premium 0.15 + bet 0.8) +48.07 ± 3.05; X6c (premium 0.25) +34.96 ± 3.49;
+X9e45 +29.04 ± 3.77; X9r70 +18.40 ± 5.88.
+
+## 4. P4-001 (`524356a`) confirmation, fresh seeds (04:39–05:02)
+
+Paired against H2 on the same fresh seeds (class 5001–5016, others 5001–5006):
+
+| Field | P4-001 − H2 | 6 seats | 9 seats | z |
+| :--- | ---: | ---: | ---: | ---: |
+| class | +58.83 ± 3.31 | +83.52 ± 7.22 | +92.98 ± 9.05 | +17.75 |
+| value | +101.89 ± 6.48 | +174.45 ± 10.84 | +131.21 ± 23.64 | +15.73 |
+| stations | +74.57 ± 18.28 | +174.73 ± 52.54 | +48.97 ± 27.68 | +4.08 |
+| bluffers | −3.49 ± 3.77 | −10.47 ± 11.31 | 0.00 | −0.93 |
+| mixed | −0.34 ± 10.17 | −0.09 ± 23.02 | −0.92 ± 19.14 | −0.03 |
+| synthetic | −9.33 ± 10.73 | −4.89 ± 15.21 | −23.11 ± 24.70 | −0.87 |
+
+Against A2 on the class field (fresh seeds): P4-001 +72.37 ± 6.40; H2
++13.54 ± 6.76. P4-001 made exactly the decisions of X9feb8 on seeds
+4001–4010 (51,340 decisions). Faults 0; largest decision time 160 ms.
+
+Process note: P4-001's confirmation runs were started (04:39) before its
+stage-2 robustness run on the synthetic field had finished. That run then
+failed rule 2 (−23.25 ± 3.86 on seeds 4001–4004). The fresh-seed synthetic
+result (−9.33 ± 10.73) does not overturn that evidence. P4-001 is therefore
+not accepted as is; §5 investigates the cause.
+
+## 5. The synthetic-field weakness (04:48–05:05)
+
+Re-runs with replays (`p4r-*`, seeds 4001–4004) attribute X9f's 9-seat loss
+to 22 flop folds facing bets from the synthetic maniacs (15 hands, −3,113
+chips) and bluffers (7, −3,007) in multiway pots with stations. Those players
+raise and call with random hands, and the PFR/VPIP-share ranges (pulled
+toward the priors early in each table) overstate them.
+
+| Configuration (P4-001 + …) | synthetic (vs H2) | class (vs H2) |
+| :--- | ---: | ---: |
+| — (P4-001) | −23.25 ± 3.86 | +54.06 ± 4.52 |
+| PRIOR_HANDS 5 | −20.47 ± 5.45 | +50.32 ± 4.81 |
+| VPIP_PRIOR 0.7, PFR_PRIOR 0.3 | −12.55 ± 5.54 | +49.32 ± 4.17 |
+| LOOSE_CUTOFF 0.5 | −19.86 ± 6.38 | +48.88 ± 4.16 |
+| wide priors + LOOSE_CUTOFF 0.5 | −4.98 ± 8.55 | +41.39 ± 4.05 |
+| LOOSE_CUTOFF 0.35 | −5.88 ± 7.68 | +41.62 ± 3.89 |
+| ranges off (X2e50: H2 + BET_EQ 0.50 + BET_SIZE 0.8) | +9.13 ± 3.80 | (see §6) |
