@@ -150,7 +150,7 @@ def rz(o, L, target, tot, jf=0.4):
 # made straight 0.12 and discounted by 0.9 per extra opponent). The value policy
 # keeps A2's thresholds; they are module constants so that experiments can vary
 # one factor at a time.
-BET_EQ = 0.55  # bet 60% of the pot when nobody has bet (A2: 0.55)
+BET_EQ = 0.50  # bet when nobody has bet (A2/H2: 0.55; P4-001: 0.50)
 RAISE_EQ = 0.78  # raise 75% of pot + call when facing a bet (A2: 0.78)
 RAISE_CAP = None  # most raises of ours per street; None = no limit (A2)
 CALL_MARGIN = 0.03  # equity above the price required to call (A2: 0.03)
@@ -160,7 +160,7 @@ CALL_MARGIN = 0.03  # equity above the price required to call (A2: 0.03)
 TERMINAL_EV = True
 # Sizes (fractions of the pot) and the all-in cutoff: H2's values, as constants
 # so that experiments can vary each one alone (Mission 04).
-BET_SIZE = 0.6  # bet = BET_SIZE * pot when nobody has bet
+BET_SIZE = 0.8  # bet = BET_SIZE * pot when nobody has bet (H2: 0.6)
 RAISE_SIZE = 0.75  # raise to current bet + RAISE_SIZE * (pot + amount to call)
 JAM_AT = 0.6  # move all-in when the target commits this share of our stack
 # Extra equity demanded to call a bet, scaled by the bet's size relative to the
@@ -173,11 +173,11 @@ FACE_PREMIUM = 0.0
 # player's own observed rates at this table, smoothed toward the priors with
 # PRIOR_HANDS hands of weight. A player who put in no voluntary chips preflop
 # (the big blind checking) keeps a uniformly random hand. False = H2.
-RANGE_MODEL = False
+RANGE_MODEL = True  # H2: False
 # With RANGE_FACING_ONLY the narrowed ranges are used only when we face a bet
 # (call, fold or raise); with nobody betting, equity stays against uniformly
 # random hands, so value bets are judged as in H2.
-RANGE_FACING_ONLY = False
+RANGE_FACING_ONLY = True  # H2: False
 VPIP_PRIOR = 0.40
 PFR_PRIOR = 0.17
 PRIOR_HANDS = 20
